@@ -3,7 +3,7 @@
 | Path | Goes to |
 |---|---|
 | `herdr/config.toml` | `~/.config/herdr/config.toml` (herdr TUI) |
-| `herdr/card/card.sh` | `~/.config/herdr/card/card.sh` |
+| `herdr/plugins/herdr-card/` | linked as a herdr plugin; `~/.config/herdr/card` points here |
 | `ghostty/config.ghostty` | `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` |
 
 ## herdr agent sidebar
@@ -11,58 +11,51 @@
 Each Claude or Codex agent shows as a card:
 
 ```
-EDR · 2 · p3
-Ghostty에서 이미지 붙여넣기
-[icon] · Claude/Opus 5.5 · medium
-idle · bg 2
-ctx ▰▰▰▱▱▱▱▱▱▱  28%
-──────────────────────
+EDR · 2 · 3m                     workspace · tab · time in current state
+Ghostty에서 이미지 붙여넣기          session title
+[icon] · Claude/Opus 5.5 · medium  model · effort
+idle · bg 2 · ⚑ · ctx ▰▰▱▱▱▱ 36%   state · running subagents · settled · context used
+$ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
+───────────────────────────────
 ```
 
-The tab bar's right end shows account quota: `Claude 5h 12% · 7d 32% │ Codex 7d 0%`
-(used; `!` from 75%, `!!` from 90%).
+The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`), and the tab
+bar's right end shows used account quota: `Claude 5h 12% ↻2h11m 7d 32% ↻4d3h │ Codex …`
+(`!` from 75%, `!!` from 90%, `?` not reported, `~` older than 30 minutes).
 
-- Brand icon and Codex quota come from
-  [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage).
-- `card.sh` publishes the rest as pane metadata (`$card_*` tokens).
-  Claude data comes from its statusLine input; `bg N` counts running
-  subagents through Claude's `SubagentStart` / `SubagentStop` hooks.
+Three plugins, no changes to herdr itself:
+
+| Plugin | Gives |
+|---|---|
+| [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
+| [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | brand icon, Codex quota |
+| `herdr-card` (here) | model, effort, context, running subagents, command awaiting approval, tab bar quota |
+
+`herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
+context, quota) and Claude hooks (subagents, approvals). Its `configure` action adds the
+hooks with `|| true`, so a broken script never blocks Claude; `uninstall` removes them.
+
+Keys: `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,
+`prefix+g` go to any agent.
 
 ### Set up on a new machine
 
 ```sh
-# 1. herdr-agent-usage
+# 1. herdr-card first, so herdr-agent-usage wraps its statusline
+ln -s ~/dotfiles/herdr/plugins/herdr-card ~/.config/herdr/card
+herdr plugin link ~/dotfiles/herdr/plugins/herdr-card
+herdr plugin action invoke configure --plugin herdr-card
+
+# 2. the other two plugins
 git clone https://github.com/levi-qiao/herdr-agent-usage ~/.local/src/herdr-agent-usage
 (cd ~/.local/src/herdr-agent-usage && ./install.sh --agent claude,codex)
 herdr integration install claude && herdr integration install codex
+herdr plugin install douglascorrea/herdr-agent-inbox --yes
 
-# 2. config and card script
-mkdir -p ~/.config/herdr/card
+# 3. config last (the plugin installs above rewrite parts of it)
 cp herdr/config.toml ~/.config/herdr/config.toml
-cp herdr/card/card.sh ~/.config/herdr/card/card.sh
 cp ghostty/config.ghostty "$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
-
-# 3. run card.sh in front of your own statusline (herdr-agent-usage runs this file's command)
-printf '{"type":"command","command":"sh %s/.config/herdr/card/card.sh claude-statusline"}\n' "$HOME" \
-  > ~/.local/state/herdr/plugins/herdr-agent-usage/claude-statusline.original.json
-
 herdr server reload-config
-```
-
-`card.sh claude-statusline` passes its input on to `~/.claude/statusline-command.sh`.
-
-4. Claude hooks, merged into `~/.claude/settings.json`:
-
-```json
-"SubagentStart": [{ "hooks": [{ "type": "command", "command": "sh ~/.config/herdr/card/card.sh subagent start", "timeout": 5 }] }],
-"SubagentStop":  [{ "hooks": [{ "type": "command", "command": "sh ~/.config/herdr/card/card.sh subagent stop", "timeout": 5 }] }],
-"SessionStart":  [{ "hooks": [{ "type": "command", "command": "sh ~/.config/herdr/card/card.sh subagent reset", "timeout": 5 }] }]
-```
-
-5. Codex hook, added to `hooks.SessionStart` in `~/.codex/hooks.json`:
-
-```json
-{ "hooks": [{ "type": "command", "command": "sh ~/.config/herdr/card/card.sh codex-session", "timeout": 5 }] }
 ```
 
 Reload Ghostty (`cmd+shift+,`) so the brand icons render.
