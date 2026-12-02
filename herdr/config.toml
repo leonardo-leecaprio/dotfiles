@@ -1,0 +1,40 @@
+onboarding = false
+
+[theme]
+name = "catppuccin"
+auto_switch = false
+
+[ui]
+agent_panel_sort = "priority" # herdr-card: blocked first
+tab_bar_right = [{ type = "command", command = "sh ~/.config/herdr/card/card.sh tabbar", interval_seconds = 15, timeout_seconds = 2 }]
+
+[ui.sidebar.agents]
+rows = [
+  ["state_icon", "machine", "workspace", "tab"],
+  ["terminal_title_stripped"],
+]
+row_gap = 0 # herdr-agent-usage
+
+[ui.sidebar.agents.rows_by_agent]
+claude = [[{ token = "workspace", bold = false, dim = false, fg = "#9399b2" }, { token = "tab", bold = false, dim = false, fg = "#9399b2" }, { token = "$card_pane", fg = "#9399b2" }], [{ token = "terminal_title_stripped", bold = true, dim = false, fg = "#cdd6f4" }], [{ token = "$quota_icon", fg = "#e9e9f0", bold = false, dim = false, rules = [{ contains = "⁠", fg = "#94e2d5" }, { contains = "⁡", fg = "#f9e2af" }, { contains = "⁢", fg = "#f38ba8" }] }, { token = "$card_model", fg = "#cdd6f4", bold = true }, { token = "$card_effort", fg = "#9399b2" }], [{ token = "state_text", bold = false, dim = false, rules = [{ contains = "blocked", fg = "#f38ba8", bold = true }, { contains = "working", fg = "#f9e2af" }, { contains = "idle", fg = "#a6adc8" }] }, { token = "$card_bg", fg = "#89dceb" }], [{ token = "$card_ctx_n", fg = "#a6adc8" }, { token = "$card_ctx_hi", fg = "#fab387" }, { token = "$card_ctx_crit", fg = "#f38ba8", bold = true }], [{ token = "$card_sep", fg = "#45475a" }]] # herdr-card
+codex = [[{ token = "workspace", bold = false, dim = false, fg = "#9399b2" }, { token = "tab", bold = false, dim = false, fg = "#9399b2" }, { token = "$card_pane", fg = "#9399b2" }], [{ token = "terminal_title_stripped", bold = true, dim = false, fg = "#cdd6f4" }], [{ token = "$quota_icon", fg = "#e9e9f0", bold = false, dim = false, rules = [{ contains = "⁠", fg = "#94e2d5" }, { contains = "⁡", fg = "#f9e2af" }, { contains = "⁢", fg = "#f38ba8" }] }, { token = "$card_model", fg = "#cdd6f4", bold = true }, { token = "$card_effort", fg = "#9399b2" }], [{ token = "state_text", bold = false, dim = false, rules = [{ contains = "blocked", fg = "#f38ba8", bold = true }, { contains = "working", fg = "#f9e2af" }, { contains = "idle", fg = "#a6adc8" }] }, { token = "$card_bg", fg = "#89dceb" }], [{ token = "$card_ctx_n", fg = "#a6adc8" }, { token = "$card_ctx_hi", fg = "#fab387" }, { token = "$card_ctx_crit", fg = "#f38ba8", bold = true }], [{ token = "$card_sep", fg = "#45475a" }]] # herdr-card
+
+[keys]
+
+[[keys.command]]
+key = "prefix+shift+r"
+type = "plugin_action"
+command = "herdr-agent-usage.refresh"
+description = "refresh all agent quotas"
+
+[[keys.command]]
+key = "prefix+shift+q"
+type = "plugin_action"
+command = "herdr-agent-usage.open-settings"
+description = "open agent quota settings"
+
+[[keys.command]]
+key = "prefix+shift+o"
+type = "plugin_action"
+command = "herdr-agent-usage.toggle-agent-order"
+description = "toggle agent order: quota / tabs"
