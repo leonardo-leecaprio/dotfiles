@@ -290,7 +290,7 @@ group)
 worktrees)
   # every linked worktree of each workspace's repo as Spaces rows card_wt_1..10 (+ card_wt_more):
   #   ● in use: a pane's cwd or a running subagent is inside it
-  #   ✓ merged: its branch is in the main checkout's HEAD or origin/HEAD
+  #   ✓ merged: its branch has a commit of its own and is in the main checkout's HEAD or origin/HEAD
   #   ○ neither
   stamp="$state/worktrees.stamp"
   [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 20 ] && exit 0
@@ -306,7 +306,9 @@ worktrees)
     rows=$(printf '%s' "$list" | jq -r '.result.worktrees[]? | select(.is_linked_worktree) | .path + "\t" + (.branch // (.path | split("/") | last))' |
       while IFS='	' read -r path branch; do
         m="1 ○"
-        if git -C "$root" merge-base --is-ancestor "$branch" HEAD 2>/dev/null || git -C "$root" merge-base --is-ancestor "$branch" origin/HEAD 2>/dev/null; then m="2 ✓"; fi
+        # a branch just created from HEAD is in HEAD too; its reflog shows whether it ever moved past "branch: Created"
+        if git -C "$root" reflog show --format=%gs "refs/heads/$branch" -- 2>/dev/null | grep -qv '^branch: Created' &&
+          { git -C "$root" merge-base --is-ancestor "$branch" HEAD 2>/dev/null || git -C "$root" merge-base --is-ancestor "$branch" origin/HEAD 2>/dev/null; }; then m="2 ✓"; fi
         for b in $busy; do case "$b" in ("$path" | "$path"/*) m="0 ●" ;; esac; done
         echo "$m $branch"
       done | sort | cut -c3-)

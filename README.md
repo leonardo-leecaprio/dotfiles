@@ -42,8 +42,8 @@ the workspace's repo:
 ● EDR · ▸2 ○1 · ▸11m
   feat/stage1-agent-gateway ↑22
   ● feat/windivert-sni             in use: a pane or a running subagent works in it
-  ○ feat/block-notification-hel…   not merged yet
-  ✓ feat/signed-policy             merged into the main checkout's HEAD or origin/HEAD
+  ○ feat/block-notification-hel…   not merged yet, or no commit of its own yet
+  ✓ feat/signed-policy             its commits are in the main checkout's HEAD or origin/HEAD
 ```
 
 When Claude's 5h or 7d
