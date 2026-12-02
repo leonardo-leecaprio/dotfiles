@@ -136,6 +136,11 @@ claude-statusline)
       ids=$(running_subagents "$transcript")
       bg=$(printf '%s' "$ids" | grep -c .)
       sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
+      # notify once when the last subagent finishes; mv lets only one concurrent statusline run claim it
+      if [ "$bg" -gt 0 ]; then printf '%s' "${sub#↳ }" > "$state/bg-$HERDR_PANE_ID"
+      elif mv "$state/bg-$HERDR_PANE_ID" "$state/bg-$HERDR_PANE_ID.done" 2>/dev/null; then
+        herdr notification show "Subagents done${tab:+ · tab $tab}" --body "$(cat "$state/bg-$HERDR_PANE_ID.done")" --sound done >/dev/null 2>&1
+      fi
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
       publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "card_bg=$sub" "card_plan=$(plan "$transcript")" "card_quota=$alarm"

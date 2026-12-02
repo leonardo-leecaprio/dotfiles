@@ -22,7 +22,8 @@ $ git push origin feat/stage1-a…   command waiting for approval (only while bl
 ```
 
 A Claude agent whose turn has ended still shows `working` while its background subagents run;
-an approval dialog still shows `blocked`.
+an approval dialog still shows `blocked`. When the last subagent finishes, herdr shows a
+`Subagents done · tab 2` notification naming it.
 
 The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`) and every linked worktree of
 the workspace's repo:
