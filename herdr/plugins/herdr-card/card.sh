@@ -36,7 +36,6 @@ level() {
 # publish k=v ... for this pane; an empty value clears the token
 publish() {
   [ -n "$HERDR_PANE_ID" ] || return 0
-  set -- "$@" "card_sep=───────────────────────────────"
   n=$#
   while [ "$n" -gt 0 ]; do set -- "$@" --token "$1"; shift; n=$((n - 1)); done
   herdr pane report-metadata "$HERDR_PANE_ID" --source user:card "$@" >/dev/null 2>&1
@@ -257,8 +256,9 @@ todo-popup)
   ;;
 group)
   # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
-  # so set a view that groups by workspace first, on every run. Each group's head, its lowest-rank card
-  # (blocked first), carries the "━━ EDR ━━━" header row and card_head=0 pins it on top of the group.
+  # so set a view that groups by workspace first, on every run. Every card opens with a rule row: the
+  # group's head, its lowest-rank card (blocked first), gets the "━━ EDR ━━━" header and card_head=0 pins
+  # it on top of the group; the others get a light "┄┄┄" rule that recedes behind the group's.
   printf '%s\n' '{"id":"card:view","method":"agent.view.set","params":{"source":"user:card","label":"Spaces","sort":[{"field":"workspace_order","order":"asc"},{"field":{"token":"card_head"},"order":"asc"},{"field":{"token":"rank"},"order":"asc"},{"field":"state_change_seq","order":"desc"}]}}' |
     nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" >/dev/null 2>&1
   labels=$(herdr workspace list 2>/dev/null | jq -c '[.result.workspaces[] | {(.workspace_id): .label}] | add')
@@ -266,7 +266,7 @@ group)
     [.result.panes[] | select(.agent)] | group_by(.workspace_id)[]
     | (min_by(.tokens.rank // "9").pane_id) as $h | .[]
     | (if .pane_id == $h then "0" else "1" end) as $head
-    | (if $head == "0" then ("━━ " + ($ws[.workspace_id] // .workspace_id) + " ") | . + ("━" * ([31 - length, 1] | max)) else "" end) as $group
+    | (if $head == "0" then ("━━ " + ($ws[.workspace_id] // .workspace_id) + " ") | . + ("━" * ([31 - length, 1] | max)) else "┄" * 31 end) as $group
     | select(.tokens.card_head != $head or (.tokens.card_group // "") != $group)
     | [.pane_id, $head, $group] | @tsv' |
     while IFS='	' read -r pane head group; do

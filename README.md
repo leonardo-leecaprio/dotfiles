@@ -11,15 +11,14 @@
 Each Claude or Codex agent shows as a card, grouped by workspace:
 
 ```
-━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━━    workspace header (only on the first card of each workspace)
-EDR · tab 2 · 3m · ☰ 5/8         workspace · tab · time in current state · todo step (while steps remain)
-Ghostty에서 이미지 붙여넣기          session title
+━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━━    workspace header on its first card; the other cards open with ┄┄┄
+tab 2 · 3m · ☰ 5/8                 tab · time in current state · todo step (while steps remain)
+● Ghostty에서 이미지 붙여넣기        state icon · session title
 [icon] · Opus 5.5 · medium         model · effort
 idle · ⚑ · ctx ▰▰▱▱▱▱ 36%          state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
 ⏱ $ npm test · 6m                  what it has been doing for 1m+ while working: a tool, or `no output 4m`
 ↳ #11 WinDivert SNI b… · 12m +1    running subagents: the first one's description, how long it has run, +N more
 $ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
-───────────────────────────────
 ```
 
 Inside a workspace the most urgent card comes first (blocked, then done, working, idle), as
