@@ -9,7 +9,7 @@
 #   card.sh subagent start|stop|reset   Claude SubagentStart / SubagentStop / SessionStart hooks
 #   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
 #   card.sh codex-session            Codex SessionStart hook
-#   card.sh tabbar                   ui.tab_bar_right command
+#   card.sh quota [--throttle]       account quota for the Spaces panel (statusline, plugin events)
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
 here=$(cd "$(dirname "$0")" && pwd)
 state="$HOME/.local/state/herdr-card"
@@ -88,7 +88,10 @@ claude-statusline)
       IFS='
 '
       # shellcheck disable=SC2046
-      publish "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "$(bg_token)" "card_quota=$alarm"
+      tab=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.tab_id')
+      tab=$(herdr tab list 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[] | select(.tab_id == $t) | .label')
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "$(bg_token)" "card_quota=$alarm"
+      sh "$here/card.sh" quota --throttle
     ) &
   fi
   next=$(cat "$state/next-statusline" 2>/dev/null)
@@ -133,31 +136,45 @@ codex-session)
   IFS='
 '
   # shellcheck disable=SC2046
-  publish "card_model=Codex/${model:-codex}" "card_effort=$effort" $(ctx_tokens "$ctx")
+  publish "card_icon=$(printf '\356\206\241')" "card_model=Codex/${model:-codex}" "card_effort=$effort" $(ctx_tokens "$ctx")
   ;;
-tabbar)
-  # used quota per account; herdr strips colour here, so "!" marks 75%+ and "!!" 90%+,
-  # "?" a window the provider didn't report, "~" data older than 30 minutes
-  mark() { case $(level "$1") in crit) echo '!!' ;; hi) echo '!' ;; esac; }
-  window() {  # window <label> <used> <resets_at> <stale>
-    if [ -n "$2" ]; then echo "$1 $2%$(mark "$2")$4${3:+ ↻$(resets_in "$3")}"; else echo "$1 ?"; fi
+quota)
+  # account quota as workspace metadata, drawn in the Spaces panel like the mockup's footer:
+  #   card_q_<provider>_icon, card_q_<provider>_name ("~" when older than 30 min)
+  #   card_q_<provider>_<5h|7d>_<n|hi|crit> = "5h ▰▰▰▱▱ 63% ↻2h11m"; one level carries it, "5h ?" when unreported
+  stamp="$state/quota.stamp"
+  [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 20 ] && exit 0
+  : > "$stamp"
+  set --  # tokens accumulate in "$@"
+  window_tokens() {  # window_tokens <prefix> <label> <used> <resets_at>
+    lv=n; v="$2 ?"
+    if [ -n "$3" ]; then lv=$(level "$3"); v="$2 $(meter "$3")${4:+ ↻$(resets_in "$4")}"; fi
+    for l in n hi crit; do
+      if [ "$l" = "$lv" ]; then printf '%s_%s=%s\n' "$1" "$l" "$v"; else printf '%s_%s=\n' "$1" "$l"; fi
+    done
   }
-  out=""
+  IFS='
+'
   cq="$state/claude-quota.json"
   if [ -f "$cq" ]; then
-    stale=""; [ $(( $(date +%s) - $(jq -r '.at | floor' "$cq") )) -gt 1800 ] && stale="~"
-    out="Claude $(window 5h "$(jq -r '.five.used_percentage // empty | floor' "$cq")" "$(jq -r '.five.resets_at // empty' "$cq")" "$stale")"
-    out="$out · $(window 7d "$(jq -r '.week.used_percentage // empty | floor' "$cq")" "$(jq -r '.week.resets_at // empty' "$cq")" "$stale")"
+    stale=""; [ $(( $(date +%s) - $(jq -r '.at | floor' "$cq") )) -gt 1800 ] && stale=" ~"
+    set -- "$@" "card_q_claude_icon=$(printf '\356\206\240')" "card_q_claude_name=Claude$stale" \
+      $(window_tokens card_q_claude_5h 5h "$(jq -r '.five.used_percentage // empty | floor' "$cq")" "$(jq -r '.five.resets_at // empty' "$cq")") \
+      $(window_tokens card_q_claude_7d 7d "$(jq -r '.week.used_percentage // empty | floor' "$cq")" "$(jq -r '.week.resets_at // empty' "$cq")")
   fi
   xq="$usage_state/codex-app-server.json"
   if [ -f "$xq" ]; then
-    stale=""; [ $(( $(date +%s) - $(stat -f %m "$xq") )) -gt 1800 ] && stale="~"
+    stale=""; [ $(( $(date +%s) - $(stat -f %m "$xq") )) -gt 1800 ] && stale=" ~"
     w() { jq -r "[.windows[] | select(.kind == \"$1\")][0].$2 // empty | if type == \"number\" then floor else . end" "$xq"; }
-    x="Codex $(window 5h "$(w five_hour used_percent)" "$(w five_hour resets_at)" "$stale")"
-    x="$x · $(window 7d "$(w weekly used_percent)" "$(w weekly resets_at)" "$stale")"
-    out="${out:+$out │ }$x"
+    set -- "$@" "card_q_codex_icon=$(printf '\356\206\241')" "card_q_codex_name=Codex$stale" \
+      $(window_tokens card_q_codex_5h 5h "$(w five_hour used_percent)" "$(w five_hour resets_at)") \
+      $(window_tokens card_q_codex_7d 7d "$(w weekly used_percent)" "$(w weekly resets_at)")
   fi
-  echo "$out"
+  n=$#
+  while [ "$n" -gt 0 ]; do set -- "$@" --token "$1"; shift; n=$((n - 1)); done
+  for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces[].workspace_id'); do
+    herdr workspace report-metadata "$ws" --source user:card "$@" >/dev/null 2>&1
+  done
   ;;
 configure)
   s="$HOME/.claude/settings.json"; x="$HOME/.codex/hooks.json"

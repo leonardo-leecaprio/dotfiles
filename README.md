@@ -11,7 +11,7 @@
 Each Claude or Codex agent shows as a card:
 
 ```
-EDR · 2 · 3m                     workspace · tab · time in current state
+EDR · tab 2 · 3m                 workspace · tab · time in current state
 Ghostty에서 이미지 붙여넣기          session title
 [icon] · Claude/Opus 5.5 · medium  model · effort
 idle · bg 2 · ⚑ · ctx ▰▰▱▱▱▱ 36%   state · running subagents · settled · context used
@@ -19,17 +19,25 @@ $ git push origin feat/stage1-a…   command waiting for approval (only while bl
 ───────────────────────────────
 ```
 
-The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`), and the tab
-bar's right end shows used account quota: `Claude 5h 12% ↻2h11m 7d 32% ↻4d3h │ Codex …`
-(`!` from 75%, `!!` from 90%, `?` not reported, `~` older than 30 minutes).
+The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`) and used account quota
+per provider, coloured like the card meters:
+
+```
+[icon] · Claude
+5h ▰▰▰▰▱ 82% ↻1h20m        peach from 75%, red from 90%
+7d ▰▰▰▰▰ 93% ↻4d3h
+```
+
+`?` means the provider did not report that window; `~` after the name means the data is
+older than 30 minutes.
 
 Three plugins, no changes to herdr itself:
 
 | Plugin | Gives |
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
-| [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | brand icon, Codex quota |
-| `herdr-card` (here) | model, effort, context, running subagents, command awaiting approval, tab bar quota |
+| [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex quota |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, command awaiting approval, quota |
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
 context, quota) and Claude hooks (subagents, approvals). Its `configure` action adds the
@@ -58,4 +66,5 @@ cp ghostty/config.ghostty "$HOME/Library/Application Support/com.mitchellh.ghost
 herdr server reload-config
 ```
 
-Reload Ghostty (`cmd+shift+,`) so the brand icons render.
+Quit and reopen Ghostty after installing herdr-agent-usage: a running Ghostty does not pick up
+the newly installed icon font, and shows a stand-in glyph such as ⑮ instead.

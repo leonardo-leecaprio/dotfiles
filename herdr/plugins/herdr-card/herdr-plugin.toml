@@ -16,3 +16,11 @@ id = "uninstall"
 title = "Remove herdr-card hooks"
 description = "Remove every hook card.sh added and give the statusLine back."
 command = ["sh", "card.sh", "uninstall"]
+
+# keep the Spaces panel quota fresh without the tab bar
+[[startup]]
+command = ["sh", "card.sh", "quota"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "card.sh", "quota", "--throttle"]
