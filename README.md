@@ -19,25 +19,16 @@ $ git push origin feat/stage1-a…   command waiting for approval (only while bl
 ───────────────────────────────
 ```
 
-The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`) and used account quota
-per provider, coloured like the card meters:
-
-```
-[icon] · Claude
-5h ▰▰▰▰▱ 82% ↻1h20m        peach from 75%, red from 90%
-7d ▰▰▰▰▰ 93% ↻4d3h
-```
-
-`?` means the provider did not report that window; `~` after the name means the data is
-older than 30 minutes.
+The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`). When Claude's 5h or 7d
+quota passes 90%, the card adds a red `quota 7d 93% ↻4d3h` row.
 
 Three plugins, no changes to herdr itself:
 
 | Plugin | Gives |
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
-| [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex quota |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, command awaiting approval, quota |
+| [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, command awaiting approval, 90%+ quota alarm |
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
 context, quota) and Claude hooks (subagents, approvals). Its `configure` action adds the
@@ -66,5 +57,7 @@ cp ghostty/config.ghostty "$HOME/Library/Application Support/com.mitchellh.ghost
 herdr server reload-config
 ```
 
-Quit and reopen Ghostty after installing herdr-agent-usage: a running Ghostty does not pick up
-the newly installed icon font, and shows a stand-in glyph such as ⑮ instead.
+herdr-agent-usage writes `font-codepoint-map = U+E1A0-U+E1B6="Herdr Agent Icons Max"` into the
+Ghostty config. Ghostty keeps those quotes as part of the font name, finds no such font, and
+falls back to another font (D2Coding draws ⑮ ⑯ there). `ghostty/config.ghostty` here has the
+quotes removed; after a plugin reinstall, remove them again and reload Ghostty.
