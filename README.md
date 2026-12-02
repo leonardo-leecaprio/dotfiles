@@ -23,7 +23,8 @@ $ git push origin feat/stage1-a…   command waiting for approval (only while bl
 
 A Claude agent whose turn has ended still shows `working` while its background subagents run;
 an approval dialog still shows `blocked`. When the last subagent finishes, herdr shows a
-`Subagents done · tab 2` notification naming it.
+`Subagents done · tab 2` notification naming it, and when every step of the todo list is completed,
+a `Plan done · tab 2` notification naming the last step.
 
 The activity row never calls a session stalled, since a long build or test is normal. It names the tool the main agent
 runs (its subagents' tools are left out), or, with no tool running, how long the transcript has

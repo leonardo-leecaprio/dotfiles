@@ -113,6 +113,17 @@ plan() {
       (.[] | ({completed: "✔", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
 }
 
+# notify_once <key> <active 0|1> <body> <title>: one herdr notification when <key> goes from active to
+# inactive. The marker <key>-<pane> exists while active and keeps the body it had, used when <body> is
+# empty at the end; mv lets only one concurrent statusline run claim it.
+notify_once() {
+  m="$state/$1-$HERDR_PANE_ID"
+  if [ "$2" = 1 ]; then printf '%s' "$3" > "$m"
+  elif mv "$m" "$m.done" 2>/dev/null; then
+    herdr notification show "$4" --body "${3:-$(cat "$m.done")}" --sound done >/dev/null 2>&1
+  fi
+}
+
 # herdr reads Claude's screen, so a finished turn reads idle while background subagents still run.
 # hold_working <running>: report working while any run and the screen shows no approval dialog;
 # otherwise hand state back to screen detection (a release without a hold changes nothing).
@@ -165,14 +176,21 @@ claude-statusline)
       ids=$(running_subagents "$transcript")
       bg=$(printf '%s' "$ids" | grep -c .)
       sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
-      # notify once when the last subagent finishes; mv lets only one concurrent statusline run claim it
-      if [ "$bg" -gt 0 ]; then printf '%s' "${sub#↳ }" > "$state/bg-$HERDR_PANE_ID"
-      elif mv "$state/bg-$HERDR_PANE_ID" "$state/bg-$HERDR_PANE_ID.done" 2>/dev/null; then
-        herdr notification show "Subagents done${tab:+ · tab $tab}" --body "$(cat "$state/bg-$HERDR_PANE_ID.done")" --sound done >/dev/null 2>&1
-      fi
-      # todo marker on the card while steps remain; the transcript path is kept for the todo popup
-      todo=$(plan "$transcript" | head -1)
-      case "$todo" in *done) todo="" ;; esac
+      notify_once bg $((bg > 0)) "${sub#↳ }" "Subagents done${tab:+ · tab $tab}"
+      # todo marker on the card while steps remain; the transcript path is kept for the todo popup.
+      # Notify once when every step is completed ("8/8 done"), naming the last step; "5/8 done" means
+      # no step is in progress yet steps remain, so the plan neither runs nor ends.
+      list=$(plan "$transcript")
+      todo=$(printf '%s\n' "$list" | head -1)
+      case "$todo" in
+        "") ;;
+        *" done")
+          n=${todo% done}; n=${n##* }
+          last=$(printf '%s\n' "$list" | tail -1)
+          [ "${n%/*}" = "${n#*/}" ] && notify_once plan 0 "${last#✔ }" "Plan done${tab:+ · tab $tab}"
+          todo="" ;;
+        *) notify_once plan 1 "$todo" "" ;;
+      esac
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
       # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
       act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" "$bg")
