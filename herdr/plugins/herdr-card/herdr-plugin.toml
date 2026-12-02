@@ -24,3 +24,12 @@ command = ["sh", "card.sh", "worktrees"]
 [[events]]
 on = "pane.agent_status_changed"
 command = ["sh", "card.sh", "worktrees", "--throttle"]
+
+# prefix+t: the focused agent's todo list
+[[panes]]
+id = "todo"
+title = "todo"
+placement = "popup"
+width = "60%"
+height = "50%"
+command = ["sh", "card.sh", "todo-popup"]

@@ -7,6 +7,7 @@
 #
 #   card.sh claude-statusline        Claude statusLine: report, then run the statusline it replaced
 #   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
+#   card.sh todo-popup               plugin popup (prefix+t): the focused agent's todo list
 #   card.sh worktrees [--throttle]   every worktree of each workspace for the Spaces panel (statusline, plugin events)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
@@ -65,9 +66,9 @@ running_subagents() {
   grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
 }
 
-# plan <transcript> -> "☰ 5/8 · <step in progress>" | "☰ 8/8 done": the todo list the Claude app shows,
-# replayed from its update_plan calls (items replaces the list, advance moves to the next pending step,
-# done/start mark steps by their 1-based number)
+# plan <transcript> -> "☰ 5/8" (or "☰ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
+# Claude app shows, replayed from its update_plan calls (items replaces the list, advance moves to the
+# next pending step, done/start mark steps by their 1-based number)
 plan() {
   [ -f "$1" ] || return 0
   grep '"name":"mcp__ccd_turn__update_plan"' "$1" | jq -rs '
@@ -82,7 +83,8 @@ plan() {
       end)
     | select(length > 0)
     | (map(.status) | index("in_progress")) as $c
-    | if $c then "☰ \($c + 1)/\(length) · \(.[$c].content)" else "☰ \(map(select(.status == "completed")) | length)/\(length) done" end' 2>/dev/null
+    | (if $c then "☰ \($c + 1)/\(length)" else "☰ \(map(select(.status == "completed")) | length)/\(length) done" end),
+      (.[] | ({completed: "✔", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
 }
 
 # herdr reads Claude's screen, so a finished turn reads idle while background subagents still run.
@@ -141,9 +143,13 @@ claude-statusline)
       elif mv "$state/bg-$HERDR_PANE_ID" "$state/bg-$HERDR_PANE_ID.done" 2>/dev/null; then
         herdr notification show "Subagents done${tab:+ · tab $tab}" --body "$(cat "$state/bg-$HERDR_PANE_ID.done")" --sound done >/dev/null 2>&1
       fi
+      # todo marker on the card while steps remain; the transcript path is kept for the todo popup
+      todo=$(plan "$transcript" | head -1)
+      case "$todo" in *done) todo="" ;; esac
+      printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" $(ctx_tokens "$ctx") "card_bg=$sub" "card_plan=$(plan "$transcript")" "card_quota=$alarm"
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" $(ctx_tokens "$ctx") "card_bg=$sub" "card_todo=$todo" "card_quota=$alarm"
       hold_working "$bg"
       sh "$here/card.sh" worktrees --throttle
     ) &
@@ -170,6 +176,21 @@ activity)
   [ -n "$HERDR_PANE_ID" ] || exit 0
   cat >/dev/null
   publish "card_cmd="
+  ;;
+todo-popup)
+  pane=$(printf '%s' "$HERDR_PLUGIN_CONTEXT_JSON" | jq -r '.focused_pane_id // empty')
+  list=$(plan "$(cat "$state/transcript-$pane" 2>/dev/null)")
+  title=$(herdr agent get "$pane" 2>/dev/null | jq -r '.result.agent.terminal_title_stripped // empty')
+  e=$(printf '\033')
+  printf '\n  %s[1m%s%s[0m\n\n' "$e" "${title:-todo}" "$e"
+  if [ -n "$list" ]; then
+    printf '%s\n' "$list" | awk -v e="$e" 'NR == 1 { print "  " e "[38;5;147m" $0 e "[0m\n"; next }
+      /^✔/ { print "  " e "[2m" $0 e "[0m"; next } /^▸/ { print "  " e "[1;33m" $0 e "[0m"; next } { print "  " $0 }'
+  else
+    echo "  이 세션에는 todo list가 없습니다."
+  fi
+  printf '\n  %s[2m아무 키나 누르면 닫힙니다%s[0m' "$e" "$e"
+  stty raw -echo 2>/dev/null; dd bs=1 count=1 >/dev/null 2>&1; stty sane 2>/dev/null
   ;;
 worktrees)
   # every linked worktree of each workspace's repo as Spaces rows card_wt_1..10 (+ card_wt_more):

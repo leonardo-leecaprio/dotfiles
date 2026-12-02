@@ -11,12 +11,11 @@
 Each Claude or Codex agent shows as a card:
 
 ```
-EDR · tab 2 · 3m                 workspace · tab · time in current state
+EDR · tab 2 · 3m · ☰ 5/8         workspace · tab · time in current state · todo step (while steps remain)
 Ghostty에서 이미지 붙여넣기          session title
 [icon] · Opus 5.5 · medium         model · effort
 idle · ⚑ · ctx ▰▰▱▱▱▱ 36%          state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
 ↳ #11 WinDivert SNI block +1       running subagents: the first one's description, +N more
-☰ 5/8 · Run #8, then #9 and #11    todo list: step in progress (only while the session has one)
 $ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
 ───────────────────────────────
 ```
@@ -45,16 +44,16 @@ Three plugins, no changes to herdr itself:
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo step, command awaiting approval, 90%+ quota alarm, worktree rows |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo marker and popup, command awaiting approval, 90%+ quota alarm, worktree rows |
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
-context, quota), the session transcript (background subagents launched and not yet reported back, and the
-todo list replayed from the app's `update_plan` calls)
+context, quota), the session transcript (background subagents launched and not yet reported back,
+and the todo list replayed from the Claude app's `update_plan` calls)
 and Claude hooks (approvals). While subagents run it holds the pane at `working` with
 `herdr pane report-agent` and releases it when they finish or a dialog appears. Its `configure` action adds the
 hooks with `|| true`, so a broken script never blocks Claude; `uninstall` removes them.
 
-Keys: `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,
+Keys: `prefix+t` todo list of the focused agent (popup, any key closes), `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,
 `prefix+g` go to any agent.
 
 ### Set up on a new machine
