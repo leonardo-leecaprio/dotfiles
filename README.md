@@ -14,6 +14,7 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
 ━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━━    workspace header on its first card; the other cards open with ┄┄┄
 tab 2 · 3m · ☰ 5/8                 tab · time in current state · todo step (while steps remain)
 ● Ghostty에서 이미지 붙여넣기        state icon · session title
+⎇ feat/windivert-sni               git branch of the directory it works in
 [icon] · Opus 5.5 · medium         model · effort
 idle · ⚑ · ctx ▰▰▱▱▱▱ 36%          state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
 ⏱ $ npm test · 6m                  what it has been doing for 1m+ while working: a tool, or `no output 4m`

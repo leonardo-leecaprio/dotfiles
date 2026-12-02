@@ -49,6 +49,13 @@ ctx_tokens() {
   done
 }
 
+# branch <dir> -> "⎇ feat/herdr-card" | "⎇ 3f2a1c9" (detached) | nothing outside a repo, cut to 31 columns
+branch() {
+  b=$(git -C "$1" branch --show-current 2>/dev/null) || return 0
+  [ -n "$b" ] || b=$(git -C "$1" rev-parse --short HEAD 2>/dev/null) || return 0
+  printf '%s' "$b" | jq -Rr 'if length > 29 then .[0:28] + "…" else . end | "⎇ " + .'
+}
+
 # dur <seconds> -> 12m | 1h05m
 dur() {
   if [ "$1" -lt 3600 ]; then echo "$(($1 / 60))m"; else printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60)); fi
@@ -159,6 +166,7 @@ claude-statusline)
     effort=$(printf '%s' "$input" | jq -r '.effort.level // empty')
     ctx=$(printf '%s' "$input" | jq -r '.context_window.used_percentage // 0 | floor')
     transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
+    dir=$(printf '%s' "$input" | jq -r '.workspace.current_dir // .cwd // empty')
     (
       # quota alarm on the card only at 90%+, so its row stays hidden otherwise
       alarm=""
@@ -196,7 +204,7 @@ claude-statusline)
       act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" "$bg")
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_todo=$todo" "card_quota=$alarm"
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" "card_branch=$(branch "$dir")" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_todo=$todo" "card_quota=$alarm"
       hold_working "$bg"
       sh "$here/card.sh" group
       sh "$here/card.sh" worktrees --throttle
@@ -305,7 +313,8 @@ worktrees)
   done
   ;;
 codex-session)
-  cat >/dev/null
+  # ponytail: Codex reports only at SessionStart, so a branch switched later shows on the next session
+  dir=$(jq -r '.cwd // empty')
   cfg="$HOME/.codex/config.toml"
   model=$(sed -n 's/^model *= *"\(.*\)"/\1/p' "$cfg" | head -1)
   effort=$(sed -n 's/^model_reasoning_effort *= *"\(.*\)"/\1/p' "$cfg" | head -1)
@@ -313,7 +322,7 @@ codex-session)
   IFS='
 '
   # shellcheck disable=SC2046
-  publish "card_icon=$(printf '\356\206\241')" "card_model=${model:-codex}" "card_effort=$effort" $(ctx_tokens "$ctx")
+  publish "card_icon=$(printf '\356\206\241')" "card_model=${model:-codex}" "card_effort=$effort" "card_branch=$(branch "${dir:-$PWD}")" $(ctx_tokens "$ctx")
   ;;
 configure)
   s="$HOME/.claude/settings.json"; x="$HOME/.codex/hooks.json"
