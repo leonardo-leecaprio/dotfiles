@@ -49,11 +49,19 @@ ctx_tokens() {
   done
 }
 
-# subagents <meta.json of the first running subagent> <running count> -> "↳ #11 WinDivert SNI block +1"
+# dur <seconds> -> 12m | 1h05m
+dur() {
+  if [ "$1" -lt 3600 ]; then echo "$(($1 / 60))m"; else printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60)); fi
+}
+
+# subagents <meta.json of the first running subagent> <running count> -> "↳ #11 WinDivert SNI · 12m +1":
+# its description cut to fit 31 columns, how long it has run (since its meta.json was created), +N more
 subagents() {
   [ "$2" -gt 0 ] || return 0
-  jq -r --argjson more $(( $2 - 1 )) '.description | if length > 26 then .[0:25] + "…" else . end
-    | "↳ " + . + (if $more > 0 then " +\($more)" else "" end)' "$1" 2>/dev/null || echo "↳ bg $2"
+  more=""; [ "$2" -gt 1 ] && more=" +$(($2 - 1))"
+  born=$(stat -f %B "$1" 2>/dev/null) || { echo "↳ bg $2"; return 0; }
+  jq -r --arg tail " · $(dur $(( $(date +%s) - born )))$more" '(29 - ($tail | length)) as $w
+    | .description | (if length > $w then .[0:$w - 1] + "…" else . end) | "↳ " + . + $tail' "$1" 2>/dev/null || echo "↳ bg $2"
 }
 
 # running_subagents <transcript> -> ids of background subagents launched and not yet reported back.

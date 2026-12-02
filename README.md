@@ -15,7 +15,7 @@ EDR · tab 2 · 3m · ☰ 5/8         workspace · tab · time in current state 
 Ghostty에서 이미지 붙여넣기          session title
 [icon] · Opus 5.5 · medium         model · effort
 idle · ⚑ · ctx ▰▰▱▱▱▱ 36%          state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
-↳ #11 WinDivert SNI block +1       running subagents: the first one's description, +N more
+↳ #11 WinDivert SNI b… · 12m +1    running subagents: the first one's description, how long it has run, +N more
 $ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
 ───────────────────────────────
 ```
