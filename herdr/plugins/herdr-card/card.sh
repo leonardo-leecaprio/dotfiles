@@ -64,6 +64,24 @@ subagents() {
     | .description | (if length > $w then .[0:$w - 1] + "…" else . end) | "↳ " + . + $tail' "$1" 2>/dev/null || echo "↳ bg $2"
 }
 
+# doing <transcript> <running subagents> -> "⏱ $ npm test · 6m" | "no output 4m" | nothing: what the
+# main agent has done for 1m+, for the activity row. A tool runs from its PreToolUse (run-<pane>, written
+# by the tool hook) until its result reaches the transcript, which also covers an Esc that skips
+# PostToolUse. "no output" is 3m+ without a transcript write: long thinking or a hung API call alike.
+# ponytail: while subagents run the pane is held at working, so "no output" stays off then; the
+# subagent row already shows the session is busy.
+doing() {
+  now=$(date +%s); run="$state/run-$HERDR_PANE_ID"
+  if [ -f "$run" ] && ! grep -qF "\"tool_use_id\":\"$(head -1 "$run")\"" "$1" 2>/dev/null; then
+    t=$(( now - $(stat -f %m "$run") ))
+    [ "$t" -ge 60 ] && sed -n 2p "$run" | jq -Rr --arg tail " · $(dur "$t")" '(29 - ($tail | length)) as $w
+      | (if length > $w then .[0:$w - 1] + "…" else . end) | "⏱ " + . + $tail'
+  elif [ "$2" -eq 0 ] && [ -f "$1" ]; then
+    t=$(( now - $(stat -f %m "$1") ))
+    [ "$t" -ge 180 ] && echo "no output $(dur "$t")"
+  fi
+}
+
 # running_subagents <transcript> -> ids of background subagents launched and not yet reported back.
 # The transcript's task-notification decides, because Claude often never sets "finished" in meta.json;
 # "finished":true still counts, for subagents that died with a previous process before a resume.
@@ -141,7 +159,8 @@ claude-statusline)
       IFS='
 '
       # shellcheck disable=SC2046
-      tab=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.tab_id')
+      pane=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null)
+      tab=$(printf '%s' "$pane" | jq -r '.result.pane.tab_id')
       tab=$(herdr tab list 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[] | select(.tab_id == $t) | .label')
       ids=$(running_subagents "$transcript")
       bg=$(printf '%s' "$ids" | grep -c .)
@@ -155,9 +174,11 @@ claude-statusline)
       todo=$(plan "$transcript" | head -1)
       case "$todo" in *done) todo="" ;; esac
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
+      # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
+      act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" "$bg")
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" $(ctx_tokens "$ctx") "card_bg=$sub" "card_todo=$todo" "card_quota=$alarm"
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_todo=$todo" "card_quota=$alarm"
       hold_working "$bg"
       sh "$here/card.sh" worktrees --throttle
     ) &
@@ -166,10 +187,15 @@ claude-statusline)
   [ -n "$next" ] && printf '%s' "$input" | sh -c "$next"
   ;;
 tool)
-  # remember what is about to run, in case it stops for approval
+  # remember what is about to run, in case it stops for approval (a subagent's tool too)
   [ -n "$HERDR_PANE_ID" ] || exit 0
-  jq -r '"$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name) | gsub("\\s+"; " ") | if length > 30 then .[0:29] + "…" else . end' \
+  in=$(cat)
+  printf '%s' "$in" | jq -r '"$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name) | gsub("\\s+"; " ") | if length > 30 then .[0:29] + "…" else . end' \
     > "$state/cmd-$HERDR_PANE_ID" 2>/dev/null
+  # the main agent's tool in flight, for the activity row: its tool_use_id, then the command; the file's
+  # mtime is its start. Subagents run in the same process and fire these hooks with agent_id set.
+  printf '%s' "$in" | jq -e '.agent_id == null' >/dev/null 2>&1 &&
+    { printf '%s' "$in" | jq -r .tool_use_id; cat "$state/cmd-$HERDR_PANE_ID"; } > "$state/run-$HERDR_PANE_ID"
   ;;
 notify)
   # show the remembered command only while it waits for approval
@@ -182,8 +208,12 @@ notify)
   ;;
 activity)
   [ -n "$HERDR_PANE_ID" ] || exit 0
-  cat >/dev/null
-  publish "card_cmd="
+  # the main agent's tool or turn ended; a subagent's tool leaves the activity row alone
+  if jq -e '.agent_id == null' >/dev/null 2>&1; then
+    rm -f "$state/run-$HERDR_PANE_ID"; publish "card_cmd=" "card_activity="
+  else
+    publish "card_cmd="
+  fi
   ;;
 todo-open)
   # a split under the focused pane keeps the list next to its agent; a popup centres on the whole tab

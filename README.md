@@ -15,6 +15,7 @@ EDR · tab 2 · 3m · ☰ 5/8         workspace · tab · time in current state 
 Ghostty에서 이미지 붙여넣기          session title
 [icon] · Opus 5.5 · medium         model · effort
 idle · ⚑ · ctx ▰▰▱▱▱▱ 36%          state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
+⏱ $ npm test · 6m                  what it has been doing for 1m+ while working: a tool, or `no output 4m`
 ↳ #11 WinDivert SNI b… · 12m +1    running subagents: the first one's description, how long it has run, +N more
 $ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
 ───────────────────────────────
@@ -23,6 +24,10 @@ $ git push origin feat/stage1-a…   command waiting for approval (only while bl
 A Claude agent whose turn has ended still shows `working` while its background subagents run;
 an approval dialog still shows `blocked`. When the last subagent finishes, herdr shows a
 `Subagents done · tab 2` notification naming it.
+
+The activity row never calls a session stalled, since a long build or test is normal. It names the tool the main agent
+runs (its subagents' tools are left out), or, with no tool running, how long the transcript has
+been silent for 3m+, which can be long thinking or a hung API call.
 
 The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`) and every linked worktree of
 the workspace's repo:
