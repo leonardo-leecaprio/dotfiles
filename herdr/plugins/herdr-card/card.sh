@@ -7,7 +7,7 @@
 #
 #   card.sh claude-statusline        Claude statusLine: report, then run the statusline it replaced
 #   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
-#   card.sh todo-popup               plugin popup (prefix+t): the focused agent's todo list
+#   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh worktrees [--throttle]   every worktree of each workspace for the Spaces panel (statusline, plugin events)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
@@ -176,6 +176,11 @@ activity)
   [ -n "$HERDR_PANE_ID" ] || exit 0
   cat >/dev/null
   publish "card_cmd="
+  ;;
+todo-open)
+  # a split under the focused pane keeps the list next to its agent; a popup centres on the whole tab
+  pane=$(herdr pane list 2>/dev/null | jq -r '.result.panes[] | select(.focused) | .pane_id')
+  herdr plugin pane open --plugin herdr-card --entrypoint todo --placement split --target-pane "$pane" --direction down --focus >/dev/null 2>&1
   ;;
 todo-popup)
   pane=$(printf '%s' "$HERDR_PLUGIN_CONTEXT_JSON" | jq -r '.focused_pane_id // empty')

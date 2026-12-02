@@ -42,7 +42,7 @@ description = "toggle agent order: quota / tabs"
 [[keys.command]]
 key = "prefix+t"
 type = "shell"
-command = "herdr plugin pane open --plugin herdr-card --entrypoint todo"
+command = "sh ~/.config/herdr/card/card.sh todo-open"
 description = "open the focused agent's todo list"
 
 # herdr-agent-inbox: settle (slides to the bottom), mark unread, inbox popup

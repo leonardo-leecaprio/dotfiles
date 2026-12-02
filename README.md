@@ -53,7 +53,7 @@ and Claude hooks (approvals). While subagents run it holds the pane at `working`
 `herdr pane report-agent` and releases it when they finish or a dialog appears. Its `configure` action adds the
 hooks with `|| true`, so a broken script never blocks Claude; `uninstall` removes them.
 
-Keys: `prefix+t` todo list of the focused agent (popup, any key closes), `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,
+Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes), `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,
 `prefix+g` go to any agent.
 
 ### Set up on a new machine
