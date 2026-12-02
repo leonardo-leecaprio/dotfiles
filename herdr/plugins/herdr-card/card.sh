@@ -155,7 +155,13 @@ CARD_CMD="sh $here/card.sh"
 claude_hooks='PreToolUse:tool|Notification:notify|PostToolUse:activity|Stop:activity'
 
 strip_card_hooks() {  # drop every hook entry that runs card.sh
-  jq '(.hooks // {}) |= with_entries(.value |= map(select(([.hooks[]?.command] | map(test("card\\.sh")) | any) | not)) | select(.value | length > 0))' "$1"
+  jq '.hooks = ((.hooks // {}) | with_entries(.value |= map(select(([.hooks[]?.command] | map(test("card\\.sh")) | any) | not)) | select(.value | length > 0)))' "$1"
+}
+
+# save <file> <json>: replace <file>, but never with nothing (jq printed nothing because it failed to read <file>)
+save() {
+  [ -n "$2" ] || { echo "herdr-card: could not read $1, left it unchanged"; return 1; }
+  printf '%s\n' "$2" > "$1.tmp" && mv "$1.tmp" "$1"
 }
 
 case "$1" in
@@ -326,7 +332,8 @@ codex-session)
   ;;
 configure)
   s="$HOME/.claude/settings.json"; x="$HOME/.codex/hooks.json"
-  cp "$s" "$state/claude-settings.before-configure.json"
+  # keep the settings from before the first configure; a later run must not overwrite them
+  [ -f "$state/claude-settings.before-configure.json" ] || cp "$s" "$state/claude-settings.before-configure.json"
   # the statusline card.sh hands its input on to; never record card.sh itself or herdr-agent-usage's wrapper
   current=$(jq -r '.statusLine.command // empty' "$s")
   case "$current" in
@@ -344,11 +351,11 @@ configure)
     *herdr-agent-usage*) echo "herdr-agent-usage already wraps the statusline: point its original at '$CARD_CMD claude-statusline' by running its uninstall, then this configure, then its configure" ;;
     *) hooks=$(printf '%s' "$hooks" | jq --arg c "$CARD_CMD claude-statusline" '.statusLine = {"type": "command", "command": $c}') ;;
   esac
-  printf '%s\n' "$hooks" > "$s.tmp" && mv "$s.tmp" "$s"
+  save "$s" "$hooks" || exit 1
   if [ -f "$x" ]; then
-    cp "$x" "$state/codex-hooks.before-configure.json"
-    strip_card_hooks "$x" | jq --arg c "$CARD_CMD codex-session || true" \
-      '.hooks.SessionStart = ((.hooks.SessionStart // []) + [{"hooks": [{"type": "command", "command": $c, "timeout": 5}]}])' > "$x.tmp" && mv "$x.tmp" "$x"
+    [ -f "$state/codex-hooks.before-configure.json" ] || cp "$x" "$state/codex-hooks.before-configure.json"
+    save "$x" "$(strip_card_hooks "$x" | jq --arg c "$CARD_CMD codex-session || true" \
+      '.hooks.SessionStart = ((.hooks.SessionStart // []) + [{"hooks": [{"type": "command", "command": $c, "timeout": 5}]}])')" || exit 1
   fi
   echo "herdr-card hooks installed"
   ;;
@@ -360,8 +367,8 @@ uninstall)
     if [ -n "$next" ]; then out=$(printf '%s' "$out" | jq --arg c "$next" '.statusLine = {"type": "command", "command": $c}')
     else out=$(printf '%s' "$out" | jq 'del(.statusLine)'); fi
   fi
-  printf '%s\n' "$out" > "$s.tmp" && mv "$s.tmp" "$s"
-  [ -f "$x" ] && strip_card_hooks "$x" > "$x.tmp" && mv "$x.tmp" "$x"
+  save "$s" "$out" || exit 1
+  if [ -f "$x" ]; then save "$x" "$(strip_card_hooks "$x")" || exit 1; fi
   echo "herdr-card hooks removed"
   ;;
 esac
