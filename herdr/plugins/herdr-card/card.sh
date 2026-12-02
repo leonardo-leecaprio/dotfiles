@@ -8,6 +8,7 @@
 #   card.sh claude-statusline        Claude statusLine: report, then run the statusline it replaced
 #   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
+#   card.sh group                    agents panel grouped by workspace, a header on each group (statusline, plugin events)
 #   card.sh worktrees [--throttle]   every worktree of each workspace for the Spaces panel (statusline, plugin events)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
@@ -198,6 +199,7 @@ claude-statusline)
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
       publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_todo=$todo" "card_quota=$alarm"
       hold_working "$bg"
+      sh "$here/card.sh" group
       sh "$here/card.sh" worktrees --throttle
     ) &
   fi
@@ -252,6 +254,24 @@ todo-popup)
   fi
   printf '\n  %s[2m아무 키나 누르면 닫힙니다%s[0m' "$e" "$e"
   stty raw -echo 2>/dev/null; dd bs=1 count=1 >/dev/null 2>&1; stty sane 2>/dev/null
+  ;;
+group)
+  # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
+  # so set a view that groups by workspace first, on every run. Each group's head, its lowest-rank card
+  # (blocked first), carries the "━━ EDR ━━━" header row and card_head=0 pins it on top of the group.
+  printf '%s\n' '{"id":"card:view","method":"agent.view.set","params":{"source":"user:card","label":"Spaces","sort":[{"field":"workspace_order","order":"asc"},{"field":{"token":"card_head"},"order":"asc"},{"field":{"token":"rank"},"order":"asc"},{"field":"state_change_seq","order":"desc"}]}}' |
+    nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" >/dev/null 2>&1
+  labels=$(herdr workspace list 2>/dev/null | jq -c '[.result.workspaces[] | {(.workspace_id): .label}] | add')
+  herdr pane list 2>/dev/null | jq -r --argjson ws "${labels:-null}" '
+    [.result.panes[] | select(.agent)] | group_by(.workspace_id)[]
+    | (min_by(.tokens.rank // "9").pane_id) as $h | .[]
+    | (if .pane_id == $h then "0" else "1" end) as $head
+    | (if $head == "0" then ("━━ " + ($ws[.workspace_id] // .workspace_id) + " ") | . + ("━" * ([31 - length, 1] | max)) else "" end) as $group
+    | select(.tokens.card_head != $head or (.tokens.card_group // "") != $group)
+    | [.pane_id, $head, $group] | @tsv' |
+    while IFS='	' read -r pane head group; do
+      herdr pane report-metadata "$pane" --source user:card --token "card_head=$head" --token "card_group=$group" >/dev/null 2>&1
+    done
   ;;
 worktrees)
   # every linked worktree of each workspace's repo as Spaces rows card_wt_1..10 (+ card_wt_more):

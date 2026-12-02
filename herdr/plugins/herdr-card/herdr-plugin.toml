@@ -21,9 +21,17 @@ command = ["sh", "card.sh", "uninstall"]
 [[startup]]
 command = ["sh", "card.sh", "worktrees"]
 
+[[startup]]
+command = ["sh", "card.sh", "group"]
+
 [[events]]
 on = "pane.agent_status_changed"
 command = ["sh", "card.sh", "worktrees", "--throttle"]
+
+# keep each workspace's header on the card at the top of its group
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "card.sh", "group"]
 
 # prefix+t (card.sh todo-open): the focused agent's todo list, split under it
 [[panes]]

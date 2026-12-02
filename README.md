@@ -8,9 +8,10 @@
 
 ## herdr agent sidebar
 
-Each Claude or Codex agent shows as a card:
+Each Claude or Codex agent shows as a card, grouped by workspace:
 
 ```
+━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━━    workspace header (only on the first card of each workspace)
 EDR · tab 2 · 3m · ☰ 5/8         workspace · tab · time in current state · todo step (while steps remain)
 Ghostty에서 이미지 붙여넣기          session title
 [icon] · Opus 5.5 · medium         model · effort
@@ -20,6 +21,10 @@ idle · ⚑ · ctx ▰▰▱▱▱▱ 36%          state · settled · context u
 $ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
 ───────────────────────────────
 ```
+
+Inside a workspace the most urgent card comes first (blocked, then done, working, idle), as
+herdr-agent-inbox ranks them. Its Inbox view sorts across workspaces, so `card.sh group` sets a
+view that groups by workspace first, on every statusline refresh and agent state change.
 
 A Claude agent whose turn has ended still shows `working` while its background subagents run;
 an approval dialog still shows `blocked`. When the last subagent finishes, herdr shows a
