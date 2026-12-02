@@ -15,6 +15,7 @@ EDR · tab 2 · 3m                 workspace · tab · time in current state
 Ghostty에서 이미지 붙여넣기          session title
 [icon] · Claude/Opus 5.5 · medium  model · effort
 idle · bg 2 · ⚑ · ctx ▰▰▱▱▱▱ 36%   state · running subagents · settled · context used
+☰ 5/8 · Run #8, then #9 and #11    todo list: step in progress (only while the session has one)
 $ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
 ───────────────────────────────
 ```
@@ -42,10 +43,11 @@ Three plugins, no changes to herdr itself:
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, command awaiting approval, 90%+ quota alarm, worktree rows |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo step, command awaiting approval, 90%+ quota alarm, worktree rows |
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
-context, quota), the session transcript (background subagents launched and not yet reported back)
+context, quota), the session transcript (background subagents launched and not yet reported back, and the
+todo list replayed from the app's `update_plan` calls)
 and Claude hooks (approvals). While subagents run it holds the pane at `working` with
 `herdr pane report-agent` and releases it when they finish or a dialog appears. Its `configure` action adds the
 hooks with `|| true`, so a broken script never blocks Claude; `uninstall` removes them.

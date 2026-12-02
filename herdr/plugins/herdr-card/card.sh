@@ -62,6 +62,26 @@ running_subagents() {
   grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | sort -u | grep -vxF -e "$done_ids"
 }
 
+# plan <transcript> -> "☰ 5/8 · <step in progress>" | "☰ 8/8 done": the todo list the Claude app shows,
+# replayed from its update_plan calls (items replaces the list, advance moves to the next pending step,
+# done/start mark steps by their 1-based number)
+plan() {
+  [ -f "$1" ] || return 0
+  grep '"name":"mcp__ccd_turn__update_plan"' "$1" | jq -rs '
+    def mark($i; $s): if $i >= 1 and $i <= length then .[$i - 1].status = $s else . end;
+    reduce (.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use" and .name == "mcp__ccd_turn__update_plan") | .input) as $in ([];
+      if $in.items then $in.items
+      elif $in.advance then
+        (map(.status) | index("in_progress")) as $c | (if $c then .[$c].status = "completed" else . end)
+        | ([to_entries[] | select(.key > ($c // -1) and .value.status == "pending") | .key] | first) as $n
+        | (if $n then .[$n].status = "in_progress" else . end)
+      else reduce ($in.done // [])[] as $i (.; mark($i; "completed")) | if $in.start then mark($in.start; "in_progress") else . end
+      end)
+    | select(length > 0)
+    | (map(.status) | index("in_progress")) as $c
+    | if $c then "☰ \($c + 1)/\(length) · \(.[$c].content)" else "☰ \(map(select(.status == "completed")) | length)/\(length) done" end' 2>/dev/null
+}
+
 # herdr reads Claude's screen, so a finished turn reads idle while background subagents still run.
 # hold_working <running>: report working while any run and the screen shows no approval dialog;
 # otherwise hand state back to screen detection (a release without a hold changes nothing).
@@ -114,7 +134,7 @@ claude-statusline)
       bg=$(printf '%s' "$ids" | grep -c .)
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "$(bg_token "$bg")" "card_quota=$alarm"
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "$(bg_token "$bg")" "card_plan=$(plan "$transcript")" "card_quota=$alarm"
       hold_working "$bg"
       sh "$here/card.sh" worktrees --throttle
     ) &
