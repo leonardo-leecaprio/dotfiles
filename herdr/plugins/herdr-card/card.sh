@@ -26,9 +26,9 @@ meter() {
   printf '%s %s%%' "$bar" "$1"
 }
 
-# level <used percent> -> n | hi (75%+) | crit (90%+)
+# level <used percent> -> n | mid (50%+) | hi (75%+) | crit (90%+)
 level() {
-  if [ "$1" -ge 90 ]; then echo crit; elif [ "$1" -ge 75 ]; then echo hi; else echo n; fi
+  if [ "$1" -ge 90 ]; then echo crit; elif [ "$1" -ge 75 ]; then echo hi; elif [ "$1" -ge 50 ]; then echo mid; else echo n; fi
 }
 
 # publish k=v ... for this pane; an empty value clears the token
@@ -40,10 +40,10 @@ publish() {
   herdr pane report-metadata "$HERDR_PANE_ID" --source user:card "$@" >/dev/null 2>&1
 }
 
-# exactly one of card_ctx_n / _hi / _crit carries the meter, so each level gets its own colour
+# exactly one of card_ctx_n / _mid / _hi / _crit carries the meter, so each level gets its own colour
 ctx_tokens() {
   lv=$(level "$1"); m="ctx $(meter "$1")"
-  for l in n hi crit; do
+  for l in n mid hi crit; do
     if [ "$l" = "$lv" ]; then printf 'card_ctx_%s=%s\n' "$l" "$m"; else printf 'card_ctx_%s=\n' "$l"; fi
   done
 }
