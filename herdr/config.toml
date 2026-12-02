@@ -62,4 +62,16 @@ description = "open agent inbox popup"
 rows = [
   ["state_icon", "workspace", "$agents", { token = "$busy", fg = "#9399b2" }],
   ["branch", "git_status"],
+  # herdr-card: linked worktrees, ● in use, ✓ merged, ○ neither
+  [{ token = "$card_wt_1", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_2", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_3", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_4", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_5", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_6", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_7", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_8", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_9", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_10", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
+  [{ token = "$card_wt_more", fg = "#9399b2" }],
 ]

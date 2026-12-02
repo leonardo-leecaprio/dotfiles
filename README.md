@@ -19,7 +19,21 @@ $ git push origin feat/stage1-a…   command waiting for approval (only while bl
 ───────────────────────────────
 ```
 
-The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`). When Claude's 5h or 7d
+A Claude agent whose turn has ended still shows `working` while its background subagents run;
+an approval dialog still shows `blocked`.
+
+The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`) and every linked worktree of
+the workspace's repo:
+
+```
+● EDR · ▸2 ○1 · ▸11m
+  feat/stage1-agent-gateway ↑22
+  ● feat/windivert-sni             in use: a pane or a running subagent works in it
+  ○ feat/block-notification-hel…   not merged yet
+  ✓ feat/signed-policy             merged into the main checkout's HEAD or origin/HEAD
+```
+
+When Claude's 5h or 7d
 quota passes 90%, the card adds a red `quota 7d 93% ↻4d3h` row.
 
 Three plugins, no changes to herdr itself:
@@ -28,10 +42,12 @@ Three plugins, no changes to herdr itself:
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, command awaiting approval, 90%+ quota alarm |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, command awaiting approval, 90%+ quota alarm, worktree rows |
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
-context, quota) and Claude hooks (subagents, approvals). Its `configure` action adds the
+context, quota), the session transcript (background subagents launched and not yet reported back)
+and Claude hooks (approvals). While subagents run it holds the pane at `working` with
+`herdr pane report-agent` and releases it when they finish or a dialog appears. Its `configure` action adds the
 hooks with `|| true`, so a broken script never blocks Claude; `uninstall` removes them.
 
 Keys: `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,

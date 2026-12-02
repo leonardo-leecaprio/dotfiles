@@ -6,8 +6,8 @@
 # Codex context from herdr-agent-usage.
 #
 #   card.sh claude-statusline        Claude statusLine: report, then run the statusline it replaced
-#   card.sh subagent start|stop|reset   Claude SubagentStart / SubagentStop / SessionStart hooks
 #   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
+#   card.sh worktrees [--throttle]   every worktree of each workspace for the Spaces panel (statusline, plugin events)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
 here=$(cd "$(dirname "$0")" && pwd)
@@ -49,8 +49,30 @@ ctx_tokens() {
 }
 
 bg_token() {
-  c=$(cat "$state/bg-$HERDR_PANE_ID" 2>/dev/null || echo 0)
-  if [ "$c" -gt 0 ]; then echo "card_bg=bg $c"; else echo "card_bg="; fi
+  if [ "$1" -gt 0 ]; then echo "card_bg=bg $1"; else echo "card_bg="; fi
+}
+
+# running_subagents <transcript> -> ids of background subagents launched and not yet reported back.
+# The transcript's task-notification decides, because Claude often never sets "finished" in meta.json;
+# "finished":true still counts, for subagents that died with a previous process before a resume.
+running_subagents() {
+  [ -f "$1" ] || return 0
+  done_ids=$(echo none; grep -o '<task-id>[0-9a-f]*</task-id>' "$1" | sed 's/<[^>]*>//g'
+    grep -l '"finished":true' "${1%.jsonl}"/subagents/*.meta.json 2>/dev/null | sed 's/.*agent-\(.*\)\.meta\.json/\1/')
+  grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | sort -u | grep -vxF -e "$done_ids"
+}
+
+# herdr reads Claude's screen, so a finished turn reads idle while background subagents still run.
+# hold_working <running>: report working while any run and the screen shows no approval dialog;
+# otherwise hand state back to screen detection (a release without a hold changes nothing).
+# ponytail: a session started before configure has no Notification hook, so its approval dialog shows
+# as blocked only on the next statusline refresh (up to 60s).
+hold_working() {
+  if [ "$1" -gt 0 ] && [ "$(herdr agent explain "$HERDR_PANE_ID" 2>/dev/null | sed -n 's/^state: //p')" != blocked ]; then
+    herdr pane report-agent "$HERDR_PANE_ID" --source user:card --agent claude --state working >/dev/null 2>&1
+  else
+    herdr pane release-agent "$HERDR_PANE_ID" --source user:card --agent claude >/dev/null 2>&1
+  fi
 }
 
 # resets_in <epoch> -> 2h11m | 4d3h
@@ -61,7 +83,7 @@ resets_in() {
 
 # hooks <file> <event> <arg> ... : the card hook entries configure adds
 CARD_CMD="sh $here/card.sh"
-claude_hooks='SubagentStart:subagent start|SubagentStop:subagent stop|SessionStart:subagent reset|PreToolUse:tool|Notification:notify|PostToolUse:activity|Stop:activity'
+claude_hooks='PreToolUse:tool|Notification:notify|PostToolUse:activity|Stop:activity'
 
 strip_card_hooks() {  # drop every hook entry that runs card.sh
   jq '(.hooks // {}) |= with_entries(.value |= map(select(([.hooks[]?.command] | map(test("card\\.sh")) | any) | not)) | select(.value | length > 0))' "$1"
@@ -74,6 +96,7 @@ claude-statusline)
     model=$(printf '%s' "$input" | jq -r '.model.display_name // empty')
     effort=$(printf '%s' "$input" | jq -r '.effort.level // empty')
     ctx=$(printf '%s' "$input" | jq -r '.context_window.used_percentage // 0 | floor')
+    transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
     (
       # quota alarm on the card only at 90%+, so its row stays hidden otherwise
       alarm=""
@@ -87,24 +110,17 @@ claude-statusline)
       # shellcheck disable=SC2046
       tab=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.tab_id')
       tab=$(herdr tab list 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[] | select(.tab_id == $t) | .label')
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "$(bg_token)" "card_quota=$alarm"
+      ids=$(running_subagents "$transcript")
+      bg=$(printf '%s' "$ids" | grep -c .)
+      # the worktrees those subagents work in, read by the worktrees command
+      for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "$(bg_token "$bg")" "card_quota=$alarm"
+      hold_working "$bg"
+      sh "$here/card.sh" worktrees --throttle
     ) &
   fi
   next=$(cat "$state/next-statusline" 2>/dev/null)
   [ -n "$next" ] && printf '%s' "$input" | sh -c "$next"
-  ;;
-subagent)
-  [ -n "$HERDR_PANE_ID" ] || exit 0
-  cat >/dev/null
-  f="$state/bg-$HERDR_PANE_ID"
-  c=$(cat "$f" 2>/dev/null || echo 0)
-  case "$2" in
-    start) c=$((c + 1)) ;;
-    stop) c=$((c - 1)); [ "$c" -lt 0 ] && c=0 ;;
-    reset) c=0 ;;
-  esac
-  echo "$c" > "$f"
-  publish "$(bg_token)"
   ;;
 tool)
   # remember what is about to run, in case it stops for approval
@@ -116,12 +132,46 @@ notify)
   # show the remembered command only while it waits for approval
   [ -n "$HERDR_PANE_ID" ] || exit 0
   kind=$(jq -r '.notification_type // (if (.message // "" | test("permission"; "i")) then "permission_prompt" else "" end)')
-  [ "$kind" = permission_prompt ] && publish "card_cmd=$(cat "$state/cmd-$HERDR_PANE_ID" 2>/dev/null)"
+  if [ "$kind" = permission_prompt ]; then
+    publish "card_cmd=$(cat "$state/cmd-$HERDR_PANE_ID" 2>/dev/null)"
+    hold_working 0  # let screen detection show blocked now
+  fi
   ;;
 activity)
   [ -n "$HERDR_PANE_ID" ] || exit 0
   cat >/dev/null
   publish "card_cmd="
+  ;;
+worktrees)
+  # every linked worktree of each workspace's repo as Spaces rows card_wt_1..10 (+ card_wt_more):
+  #   ● in use: a pane's cwd or a running subagent is inside it
+  #   ✓ merged: its branch is in the main checkout's HEAD or origin/HEAD
+  #   ○ neither
+  stamp="$state/worktrees.stamp"
+  [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 20 ] && exit 0
+  : > "$stamp"
+  IFS='
+'
+  panes=$(herdr pane list 2>/dev/null)
+  busy=$( { printf '%s' "$panes" | jq -r '.result.panes[] | .cwd, .foreground_cwd | values'
+    for p in $(printf '%s' "$panes" | jq -r '.result.panes[].pane_id'); do cat "$state/wt-$p" 2>/dev/null; done; } | sort -u)
+  for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces[].workspace_id'); do
+    list=$(herdr worktree list --workspace "$ws" 2>/dev/null)
+    root=$(printf '%s' "$list" | jq -r '.result.source.repo_root // empty')
+    rows=$(printf '%s' "$list" | jq -r '.result.worktrees[]? | select(.is_linked_worktree) | .path + "\t" + (.branch // (.path | split("/") | last))' |
+      while IFS='	' read -r path branch; do
+        m="1 ○"
+        if git -C "$root" merge-base --is-ancestor "$branch" HEAD 2>/dev/null || git -C "$root" merge-base --is-ancestor "$branch" origin/HEAD 2>/dev/null; then m="2 ✓"; fi
+        for b in $busy; do case "$b" in ("$path" | "$path"/*) m="0 ●" ;; esac; done
+        echo "$m $branch"
+      done | sort | cut -c3-)
+    set --
+    k=1
+    while [ $k -le 10 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$rows" | sed -n "${k}p")"; k=$((k + 1)); done
+    n=$(printf '%s' "$rows" | grep -c .)
+    more=""; [ "$n" -gt 10 ] && more="+$((n - 10)) more"
+    herdr workspace report-metadata "$ws" --source user:card "$@" --token "card_wt_more=$more" >/dev/null 2>&1
+  done
   ;;
 codex-session)
   cat >/dev/null

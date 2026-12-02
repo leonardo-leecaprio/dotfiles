@@ -2,7 +2,7 @@ id = "herdr-card"
 name = "herdr-card"
 version = "0.1.0"
 min_herdr_version = "0.9.0"
-description = "Model, effort, context, running subagents and the command awaiting approval on each Claude/Codex agent."
+description = "Model, effort, context, running subagents and the command awaiting approval on each Claude/Codex agent; every worktree per workspace."
 platforms = ["macos"]
 
 [[actions]]
@@ -17,3 +17,10 @@ title = "Remove herdr-card hooks"
 description = "Remove every hook card.sh added and give the statusLine back."
 command = ["sh", "card.sh", "uninstall"]
 
+# keep the Spaces panel worktree rows fresh
+[[startup]]
+command = ["sh", "card.sh", "worktrees"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "card.sh", "worktrees", "--throttle"]
