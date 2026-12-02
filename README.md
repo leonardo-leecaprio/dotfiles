@@ -13,7 +13,7 @@ Each Claude or Codex agent shows as a card:
 ```
 EDR · tab 2 · 3m                 workspace · tab · time in current state
 Ghostty에서 이미지 붙여넣기          session title
-[icon] · Claude/Opus 5.5 · medium  model · effort
+[icon] · Opus 5.5 · medium         model · effort
 idle · ⚑ · ctx ▰▰▱▱▱▱ 36%          state · settled · context used
 ↳ #11 WinDivert SNI block +1       running subagents: the first one's description, +N more
 ☰ 5/8 · Run #8, then #9 and #11    todo list: step in progress (only while the session has one)

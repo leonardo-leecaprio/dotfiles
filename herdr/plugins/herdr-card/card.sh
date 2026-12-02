@@ -143,7 +143,7 @@ claude-statusline)
       fi
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "card_bg=$sub" "card_plan=$(plan "$transcript")" "card_quota=$alarm"
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" $(ctx_tokens "$ctx") "card_bg=$sub" "card_plan=$(plan "$transcript")" "card_quota=$alarm"
       hold_working "$bg"
       sh "$here/card.sh" worktrees --throttle
     ) &
@@ -211,7 +211,7 @@ codex-session)
   IFS='
 '
   # shellcheck disable=SC2046
-  publish "card_icon=$(printf '\356\206\241')" "card_model=Codex/${model:-codex}" "card_effort=$effort" $(ctx_tokens "$ctx")
+  publish "card_icon=$(printf '\356\206\241')" "card_model=${model:-codex}" "card_effort=$effort" $(ctx_tokens "$ctx")
   ;;
 configure)
   s="$HOME/.claude/settings.json"; x="$HOME/.codex/hooks.json"
