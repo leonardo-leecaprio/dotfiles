@@ -15,7 +15,7 @@ state="$HOME/.local/state/herdr-card"
 mkdir -p "$state"
 usage_state="$HOME/.local/state/herdr/plugins/herdr-agent-usage"
 
-# meter <used percent> -> "▰▱▱▱▱ 27%" (5 cells: "blocked · bg 2 · ctx ▰▰▰▰▰ 100%" fits 31 columns)
+# meter <used percent> -> "▰▱▱▱▱ 27%" (5 cells: "blocked · ctx ▰▰▰▰▰ 100%" fits 31 columns)
 meter() {
   n=$(( ($1 * 5 + 50) / 100 )); [ "$n" -gt 5 ] && n=5
   bar=""; i=0
@@ -48,8 +48,11 @@ ctx_tokens() {
   done
 }
 
-bg_token() {
-  if [ "$1" -gt 0 ]; then echo "card_bg=bg $1"; else echo "card_bg="; fi
+# subagents <meta.json of the first running subagent> <running count> -> "↳ #11 WinDivert SNI block +1"
+subagents() {
+  [ "$2" -gt 0 ] || return 0
+  jq -r --argjson more $(( $2 - 1 )) '.description | if length > 26 then .[0:25] + "…" else . end
+    | "↳ " + . + (if $more > 0 then " +\($more)" else "" end)' "$1" 2>/dev/null || echo "↳ bg $2"
 }
 
 # running_subagents <transcript> -> ids of background subagents launched and not yet reported back.
@@ -59,7 +62,7 @@ running_subagents() {
   [ -f "$1" ] || return 0
   done_ids=$(echo none; grep -o '<task-id>[0-9a-f]*</task-id>' "$1" | sed 's/<[^>]*>//g'
     grep -l '"finished":true' "${1%.jsonl}"/subagents/*.meta.json 2>/dev/null | sed 's/.*agent-\(.*\)\.meta\.json/\1/')
-  grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | sort -u | grep -vxF -e "$done_ids"
+  grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
 }
 
 # plan <transcript> -> "☰ 5/8 · <step in progress>" | "☰ 8/8 done": the todo list the Claude app shows,
@@ -132,9 +135,10 @@ claude-statusline)
       tab=$(herdr tab list 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[] | select(.tab_id == $t) | .label')
       ids=$(running_subagents "$transcript")
       bg=$(printf '%s' "$ids" | grep -c .)
+      sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "$(bg_token "$bg")" "card_plan=$(plan "$transcript")" "card_quota=$alarm"
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=Claude/$model" "card_effort=$effort" $(ctx_tokens "$ctx") "card_bg=$sub" "card_plan=$(plan "$transcript")" "card_quota=$alarm"
       hold_working "$bg"
       sh "$here/card.sh" worktrees --throttle
     ) &
