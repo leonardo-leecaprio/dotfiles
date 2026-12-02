@@ -69,21 +69,34 @@ Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes)
 
 ### Set up on a new machine
 
+Do these steps first:
+
+- Clone this repo to `~/dotfiles`. The commands below use that path.
+- Install Claude Code and Codex, and start each once, so that `~/.claude` and `~/.codex` exist. `herdr integration install` stops when the folder is missing.
+- Install Rust with [rustup](https://rustup.rs). herdr-agent-usage builds with Rust 1.95, and Homebrew's `rust` 1.86 fails to build it.
+- Open Ghostty once, so that it creates its config folder.
+
+Run the commands in a herdr pane. The `configure` action needs a running herdr server.
+
 ```sh
-# 1. herdr-card first, so herdr-agent-usage wraps its statusline
-ln -s ~/dotfiles/herdr/plugins/herdr-card ~/.config/herdr/card
+# 1. herdr's own hooks. They create ~/.claude/settings.json and ~/.codex/hooks.json.
+#    Without these files, configure stops or skips Codex.
+herdr integration install claude && herdr integration install codex
+
+# 2. herdr-card before herdr-agent-usage, so that herdr-agent-usage wraps its statusline.
+#    plugin link creates ~/.config/herdr, which ln needs.
 herdr plugin link ~/dotfiles/herdr/plugins/herdr-card
+ln -s ~/dotfiles/herdr/plugins/herdr-card ~/.config/herdr/card
 herdr plugin action invoke configure --plugin herdr-card
 
-# 2. the other two plugins
+# 3. the other two plugins
 git clone https://github.com/levi-qiao/herdr-agent-usage ~/.local/src/herdr-agent-usage
 (cd ~/.local/src/herdr-agent-usage && ./install.sh --agent claude,codex)
-herdr integration install claude && herdr integration install codex
 herdr plugin install douglascorrea/herdr-agent-inbox --yes
 
-# 3. config last (the plugin installs above rewrite parts of it)
-cp herdr/config.toml ~/.config/herdr/config.toml
-cp ghostty/config.ghostty "$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
+# 4. config last (the plugin installs above rewrite parts of it)
+cp ~/dotfiles/herdr/config.toml ~/.config/herdr/config.toml
+cp ~/dotfiles/ghostty/config.ghostty "$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
 herdr server reload-config
 ```
 
