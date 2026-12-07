@@ -99,6 +99,17 @@ running_subagents() {
   grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
 }
 
+# running_shells <transcript> -> ids of background shells (Bash run_in_background) launched and not yet
+# reported back; a kill reports back too. Matching the tool_result's opening skips the same text quoted
+# inside other output.
+# ponytail: a shell that died with a previous process before a resume never reports, so it holds the
+# pane at working until the session ends.
+running_shells() {
+  [ -f "$1" ] || return 0
+  done_ids=$(echo none; grep -o '<task-id>[0-9a-z]*</task-id>' "$1" | sed 's/<[^>]*>//g')
+  grep -o '"content":"Command running in background with ID: [0-9a-z]*' "$1" | sed 's/.*ID: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
+}
+
 # plan <transcript> -> "☰ 5/8" (or "☰ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
 # Claude app shows, replayed from its update_plan calls (items replaces the list, advance moves to the
 # next pending step, done/start mark steps by their 1-based number)
@@ -131,7 +142,7 @@ notify_once() {
   fi
 }
 
-# herdr reads Claude's screen, so a finished turn reads idle while background subagents still run.
+# herdr reads Claude's screen, so a finished turn reads idle while background subagents or shells still run.
 # hold_working <running>: report working while any run and the screen shows no approval dialog;
 # otherwise hand state back to screen detection (a release without a hold changes nothing).
 # ponytail: a session started before configure has no Notification hook, so its approval dialog shows
@@ -189,6 +200,7 @@ claude-statusline)
       tab=$(herdr tab list 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[] | select(.tab_id == $t) | .label')
       ids=$(running_subagents "$transcript")
       bg=$(printf '%s' "$ids" | grep -c .)
+      shells=$(running_shells "$transcript" | grep -c .)
       sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
       notify_once bg $((bg > 0)) "${sub#↳ }" "Subagents done${tab:+ · tab $tab}"
       # todo marker on the card while steps remain; the transcript path is kept for the todo popup.
@@ -207,11 +219,11 @@ claude-statusline)
       esac
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
       # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
-      act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" "$bg")
+      act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" $((bg + shells)))
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
       publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" "card_branch=$(branch "$dir")" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_todo=$todo" "card_quota=$alarm"
-      hold_working "$bg"
+      hold_working $((bg + shells))
       sh "$here/card.sh" group
       sh "$here/card.sh" worktrees --throttle
     ) &
