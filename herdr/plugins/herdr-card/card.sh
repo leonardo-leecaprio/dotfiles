@@ -91,11 +91,17 @@ doing() {
 
 # running_subagents <transcript> -> ids of background subagents launched and not yet reported back.
 # The transcript's task-notification decides, because Claude often never sets "finished" in meta.json;
-# "finished":true still counts, for subagents that died with a previous process before a resume.
+# A subagent whose own turn ended while its shells or monitors run gets a notification saying it "is
+# waiting on its own background work", and meta.json says "finished":true already; it is done only
+# once its latest notification says otherwise. "finished":true decides only without any notification,
+# for subagents that died with a previous process before a resume.
 running_subagents() {
   [ -f "$1" ] || return 0
-  done_ids=$(echo none; grep -o '<task-id>[0-9a-f]*</task-id>' "$1" | sed 's/<[^>]*>//g'
-    grep -l '"finished":true' "${1%.jsonl}"/subagents/*.meta.json 2>/dev/null | sed 's/.*agent-\(.*\)\.meta\.json/\1/')
+  done_ids=$(echo none; { grep -F '<task-id>' "$1"
+      grep -l '"finished":true' "${1%.jsonl}"/subagents/*.meta.json 2>/dev/null | sed 's/.*agent-\(.*\)\.meta\.json/finished \1/'; } |
+    perl -ne 'if (/^finished (\w+)$/) { $f{$1} = 1 } else { while (/<task-id>([0-9a-f]+)<\/task-id>.*?<summary>([^<]*)/g) { $s{$1} = $2 } }
+      END { for (keys %s) { print "$_\n" unless $s{$_} =~ /is waiting on its own background work/ }
+        for (keys %f) { print "$_\n" unless exists $s{$_} } }')
   grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
 }
 

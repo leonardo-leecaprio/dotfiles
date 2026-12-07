@@ -133,7 +133,8 @@ all = [
   ] },
 ]
 
-# dotfiles: Claude's footer lists running background shells ("1 shell") after a turn ends; without
+# dotfiles: Claude's footer lists running background shells and monitors ("1 shell", "2 shells,
+# 1 monitor"), its own or its subagents', after a turn ends; without
 # this rule live_prompt_box reads the pane idle while they still run. "← 1 agent" is left out: it
 # also counts finished subagents that stay addressable, so it would hold a done pane at working.
 [[rules]]
@@ -142,7 +143,7 @@ state = "working"
 priority = 960
 region = "bottom_non_empty_lines(3)"
 visible_working = true
-line_regex = ['^\s*(?:[⏸⏵].*·\s*)?[1-9]\d* shells?(?:\s*·|\s*$)']
+line_regex = ['^\s*(?:[⏸⏵].*·\s*)?[1-9]\d* (?:shells?|monitors?)(?:,|\s*·|\s*$)']
 # an approval dialog outranks this footer, as for background_mcp_task_working
 not = [
   { contains = ["do you want to proceed?"] },
