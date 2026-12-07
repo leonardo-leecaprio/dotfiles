@@ -218,11 +218,13 @@ claude-statusline)
         *) notify_once plan 1 "$todo" "" ;;
       esac
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
+      # the quota is the account's, so group shows it on one card only
+      printf '%s' "$alarm" > "$state/quota"
       # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
       act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" $((bg + shells)))
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" "card_branch=$(branch "$dir")" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_todo=$todo" "card_quota=$alarm"
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" "card_branch=$(branch "$dir")" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_todo=$todo"
       hold_working $((bg + shells))
       sh "$here/card.sh" group
       sh "$here/card.sh" worktrees --throttle
@@ -287,8 +289,11 @@ group)
   # it on top of the group; the others get a light "┄┄┄" rule that recedes behind the group's.
   printf '%s\n' '{"id":"card:view","method":"agent.view.set","params":{"source":"user:card","label":"Spaces","sort":[{"field":"workspace_order","order":"asc"},{"field":{"token":"card_head"},"order":"asc"},{"field":{"token":"rank"},"order":"asc"},{"field":"state_change_seq","order":"desc"}]}}' |
     nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" >/dev/null 2>&1
-  labels=$(herdr workspace list 2>/dev/null | jq -c '[.result.workspaces[] | {(.workspace_id): .label}] | add')
-  herdr pane list 2>/dev/null | jq -r --argjson ws "${labels:-null}" '
+  wss=$(herdr workspace list 2>/dev/null)
+  labels=$(printf '%s' "$wss" | jq -c '[.result.workspaces[] | {(.workspace_id): .label}] | add')
+  order=$(printf '%s' "$wss" | jq -c '[.result.workspaces[].workspace_id]')
+  panes=$(herdr pane list 2>/dev/null)
+  printf '%s' "$panes" | jq -r --argjson ws "${labels:-null}" '
     [.result.panes[] | select(.agent)] | group_by(.workspace_id)[]
     | (min_by(.tokens.rank // "9").pane_id) as $h | .[]
     | (if .pane_id == $h then "0" else "1" end) as $head
@@ -297,6 +302,15 @@ group)
     | [.pane_id, $head, $group] | @tsv' |
     while IFS='	' read -r pane head group; do
       herdr pane report-metadata "$pane" --source user:card --token "card_head=$head" --token "card_group=$group" >/dev/null 2>&1
+    done
+  # the quota alarm (written by claude-statusline) on the topmost Claude card only, cleared on the rest
+  printf '%s' "$panes" | jq -r --argjson order "${order:-[]}" --arg q "$(cat "$state/quota" 2>/dev/null)" '
+    [.result.panes[] | select(.agent == "claude")]
+    | (sort_by(.workspace_id as $w | [($order | indices($w)[0] // 999), (.tokens.card_head // "1"), (.tokens.rank // "9")]) | first.pane_id) as $top
+    | .[] | (if .pane_id == $top then $q else "" end) as $want
+    | select((.tokens.card_quota // "") != $want) | [.pane_id, $want] | @tsv' |
+    while IFS='	' read -r pane want; do
+      herdr pane report-metadata "$pane" --source user:card --token "card_quota=$want" >/dev/null 2>&1
     done
   ;;
 worktrees)
