@@ -4,6 +4,7 @@
 |---|---|
 | `herdr/config.toml` | `~/.config/herdr/config.toml` (herdr TUI) |
 | `herdr/plugins/herdr-card/` | linked as a herdr plugin; `~/.config/herdr/card` points here |
+| `herdr/agent-detection/claude.toml` | linked from `~/.config/herdr/agent-detection/claude.toml`: herdr's Claude screen rules plus one that reads running background shells as working. It shadows herdr's remote rules, so re-copy them when `herdr server agent-manifests` shows a newer remote |
 | `ghostty/config.ghostty` | `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` |
 
 ## herdr agent sidebar
@@ -98,6 +99,11 @@ herdr plugin install douglascorrea/herdr-agent-inbox --yes
 cp ~/dotfiles/herdr/config.toml ~/.config/herdr/config.toml
 cp ~/dotfiles/ghostty/config.ghostty "$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
 herdr server reload-config
+
+# 5. Claude screen rules
+mkdir -p ~/.config/herdr/agent-detection
+ln -s ~/dotfiles/herdr/agent-detection/claude.toml ~/.config/herdr/agent-detection/claude.toml
+herdr server reload-agent-manifests
 ```
 
 herdr-agent-usage writes `font-codepoint-map = U+E1A0-U+E1B6="Herdr Agent Icons Max"` into the

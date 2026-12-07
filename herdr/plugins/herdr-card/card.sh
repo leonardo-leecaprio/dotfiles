@@ -75,8 +75,8 @@ subagents() {
 # main agent has done for 1m+, for the activity row. A tool runs from its PreToolUse (run-<pane>, written
 # by the tool hook) until its result reaches the transcript, which also covers an Esc that skips
 # PostToolUse. "no output" is 3m+ without a transcript write: long thinking or a hung API call alike.
-# ponytail: while subagents run the pane is held at working, so "no output" stays off then; the
-# subagent row already shows the session is busy.
+# ponytail: "no output" stays off while subagents or background shells run; their rows already show
+# the session is busy.
 doing() {
   now=$(date +%s); run="$state/run-$HERDR_PANE_ID"
   if [ -f "$run" ] && ! grep -qF "\"tool_use_id\":\"$(head -1 "$run")\"" "$1" 2>/dev/null; then
@@ -99,15 +99,38 @@ running_subagents() {
   grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
 }
 
-# running_shells <transcript> -> ids of background shells (Bash run_in_background) launched and not yet
-# reported back; a kill reports back too. Matching the tool_result's opening skips the same text quoted
-# inside other output.
-# ponytail: a shell that died with a previous process before a resume never reports, so it holds the
-# pane at working until the session ends.
+# running_shells <transcript> -> "<output file>\t<tool_use_id>" per background shell (Bash
+# run_in_background) still running, oldest first. A shell holds its output file open while it runs, so
+# lsof decides; that also drops a shell that died with a previous process before a resume, which never
+# reports back. Shells already reported back (done or killed) skip the lsof. Matching the tool_result's
+# opening skips the same text quoted inside other output.
 running_shells() {
   [ -f "$1" ] || return 0
-  done_ids=$(echo none; grep -o '<task-id>[0-9a-z]*</task-id>' "$1" | sed 's/<[^>]*>//g')
-  grep -o '"content":"Command running in background with ID: [0-9a-z]*' "$1" | sed 's/.*ID: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
+  done_ids=$(grep -o '<task-id>[0-9a-z]*</task-id>' "$1" | sed 's/<[^>]*>//g' | tr '\n' ' ')
+  left=$(grep -F '"content":"Command running in background with ID: ' "$1" | jq -r --arg done " $done_ids" '
+    .message.content[]? | select(.type? == "tool_result" and (.content | type) == "string")
+    | (.content | capture("^Command running in background with ID: (?<id>[0-9a-z]+)\\. Output is being written to: (?<f>\\S+\\.output)")) as $m
+    | select($done | contains(" " + $m.id + " ") | not) | $m.f + "\t" + .tool_use_id' 2>/dev/null)
+  [ -n "$left" ] || return 0
+  # shellcheck disable=SC2046
+  open=$(lsof -Fn $(printf '%s\n' "$left" | cut -f1) 2>/dev/null | sed -n 's/^n//p')
+  printf '%s\n' "$left" | while IFS='	' read -r f id; do
+    printf '%s\n' "$open" | grep -qxF "$f" && printf '%s\t%s\n' "$f" "$id"
+  done
+}
+
+# shell_row <transcript> <running_shells output> -> "$ Run the test suite · 6m +1": the oldest running
+# shell's description (else its command) cut to fit 31 columns, how long it has run (since its output
+# file was created), +N more
+shell_row() {
+  [ -n "$2" ] || return 0
+  n=$(printf '%s\n' "$2" | grep -c .)
+  more=""; [ "$n" -gt 1 ] && more=" +$((n - 1))"
+  f=$(printf '%s\n' "$2" | head -1 | cut -f1); id=$(printf '%s\n' "$2" | head -1 | cut -f2)
+  born=$(stat -f %B "$f" 2>/dev/null) || born=$(date +%s)
+  grep -F "\"id\":\"$id\"" "$1" | jq -r --arg id "$id" --arg tail " · $(dur $(( $(date +%s) - born )))$more" '
+    .message.content[]? | select(.type? == "tool_use" and .id == $id) | .input | (.description // .command) | gsub("\\s+"; " ")
+    | (29 - ($tail | length)) as $w | (if length > $w then .[0:$w - 1] + "…" else . end) | "$ " + . + $tail' 2>/dev/null | head -1
 }
 
 # plan <transcript> -> "☰ 5/8" (or "☰ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
@@ -139,19 +162,6 @@ notify_once() {
   if [ "$2" = 1 ]; then printf '%s' "$3" > "$m"
   elif mv "$m" "$m.done" 2>/dev/null; then
     herdr notification show "$4" --body "${3:-$(cat "$m.done")}" --sound done >/dev/null 2>&1
-  fi
-}
-
-# herdr reads Claude's screen, so a finished turn reads idle while background subagents or shells still run.
-# hold_working <running>: report working while any run and the screen shows no approval dialog;
-# otherwise hand state back to screen detection (a release without a hold changes nothing).
-# ponytail: a session started before configure has no Notification hook, so its approval dialog shows
-# as blocked only on the next statusline refresh (up to 60s).
-hold_working() {
-  if [ "$1" -gt 0 ] && [ "$(herdr agent explain "$HERDR_PANE_ID" 2>/dev/null | sed -n 's/^state: //p')" != blocked ]; then
-    herdr pane report-agent "$HERDR_PANE_ID" --source user:card --agent claude --state working >/dev/null 2>&1
-  else
-    herdr pane release-agent "$HERDR_PANE_ID" --source user:card --agent claude >/dev/null 2>&1
   fi
 }
 
@@ -200,7 +210,10 @@ claude-statusline)
       tab=$(herdr tab list 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[] | select(.tab_id == $t) | .label')
       ids=$(running_subagents "$transcript")
       bg=$(printf '%s' "$ids" | grep -c .)
-      shells=$(running_shells "$transcript" | grep -c .)
+      sh_list=$(running_shells "$transcript")
+      shells=$(printf '%s' "$sh_list" | grep -c .)
+      shrow=$(shell_row "$transcript" "$sh_list")
+      notify_once shell $((shells > 0)) "${shrow#\$ }" "Shells done${tab:+ · tab $tab}"
       sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
       notify_once bg $((bg > 0)) "${sub#↳ }" "Subagents done${tab:+ · tab $tab}"
       # todo marker on the card while steps remain; the transcript path is kept for the todo popup.
@@ -224,8 +237,7 @@ claude-statusline)
       act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" $((bg + shells)))
       # the worktrees those subagents work in, read by the worktrees command
       for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" "card_branch=$(branch "$dir")" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_todo=$todo"
-      hold_working $((bg + shells))
+      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" "card_branch=$(branch "$dir")" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_shell=$shrow" "card_todo=$todo"
       sh "$here/card.sh" group
       sh "$here/card.sh" worktrees --throttle
     ) &
@@ -250,7 +262,6 @@ notify)
   kind=$(jq -r '.notification_type // (if (.message // "" | test("permission"; "i")) then "permission_prompt" else "" end)')
   if [ "$kind" = permission_prompt ]; then
     publish "card_cmd=$(cat "$state/cmd-$HERDR_PANE_ID" 2>/dev/null)"
-    hold_working 0  # let screen detection show blocked now
   fi
   ;;
 activity)
