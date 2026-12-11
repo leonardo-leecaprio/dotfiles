@@ -56,3 +56,7 @@ font-codepoint-map = U+E1A0-U+E1B6=Herdr Agent Icons Max
 font-codepoint-map = U+E1C0-U+E1C5=Herdr Agent Icons Max
 font-codepoint-map = U+E1B7-U+E1B7=Herdr Agent MiMo
 # END herdr-agent-usage font
+
+# The default font lacks ⎿ (U+23BF, Claude Code's result marker) and ⎇ (U+2387, herdr-card branch
+# marker); Ghostty's own fallback picked a CJK font and drew a Hanja-like glyph. Pin the block.
+font-codepoint-map = U+2300-U+23FF=Apple Symbols
