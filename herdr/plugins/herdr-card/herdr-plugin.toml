@@ -31,6 +31,20 @@ command = ["sh", "card.sh", "changed"]
 on = "pane.focused"
 command = ["sh", "card.sh", "cards"]
 
+# the first workspace carries this Mac's usage and every other one a rule that lines its name up; without these a
+# new or moved workspace waits for the next usage run, up to 10 s
+[[events]]
+on = "workspace.created"
+command = ["sh", "card.sh", "usage"]
+
+[[events]]
+on = "workspace.reordered"
+command = ["sh", "card.sh", "usage"]
+
+[[events]]
+on = "workspace.closed"
+command = ["sh", "card.sh", "usage"]
+
 # prefix+t (card.sh todo-open): the focused agent's todo list, split under it
 [[panes]]
 id = "todo"

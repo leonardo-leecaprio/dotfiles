@@ -448,7 +448,7 @@ usage)
     set --
     for t in $row; do set -- "$@" --token "$t"; done
     herdr workspace report-metadata "$ws" --source user:card --ttl-ms 30000 "$@" >/dev/null 2>&1
-    row=$(level_tokens cpu; level_tokens mem; level_tokens disk; echo card_quota=; echo "card_rule=┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
+    row=$(level_tokens cpu; level_tokens mem; level_tokens disk; echo card_quota=; echo "card_rule=┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
   done
   # with every agent idle nothing else refreshes the branch and worktree rows, or the mark of a finished agent
   # that somebody has looked at

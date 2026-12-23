@@ -88,7 +88,7 @@ cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor cou
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
   ○ feat/block-notification-hel…   not merged yet, or no commit of its own yet
   ✓ feat/signed-policy             its commits are in the main checkout's HEAD or origin/HEAD
-┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄       the next workspace
+┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄    the next workspace
   ◐ TLR · ◐3
 ```
 
