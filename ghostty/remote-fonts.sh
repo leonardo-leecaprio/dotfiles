@@ -20,7 +20,7 @@ block "$c" "$look"
 # ssh alone notices a lost link only after hours. It then cannot tell the terminal to leave the full screen,
 # mouse reports and the keyboard mode of herdr, so mini does that. 255 is ssh's own failure, anything else herdr's exit.
 block "$HOME/.zshrc" "mini() {
-  while ssh -t -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes $1 'zsh -lc herdr'; [ \$? = 255 ]; do
+  while ssh -t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes $1 'zsh -lc herdr'; [ \$? = 255 ]; do
     printf '\\033[<u\\033[?1000;1002;1003;1004;1006;1015;2004;2031;1049l\\033[<u\\033[?25h'
     echo '연결이 끊겨 3초 뒤 다시 접속합니다. 그만두려면 Ctrl+C를 누르세요.'; sleep 3
   done

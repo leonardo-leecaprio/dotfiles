@@ -114,7 +114,7 @@ Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes)
 
 ### Over ssh
 
-- `mini`, on a computer set up with `ghostty/remote-fonts.sh`, attaches to herdr and attaches again within about a
+- `mini`, on a computer set up with `ghostty/remote-fonts.sh`, attaches to herdr and attaches again within half a
   minute after the link was lost (sleep, another Wi-Fi). Plain `ssh` without keepalive can sit on a frozen screen for
   two hours, and leaves mouse codes at the prompt.
 - An alert sent while the link is down is not repeated on that computer; the card still shows `✓` or `×`. Only a
