@@ -5,7 +5,7 @@
 # Ages, settle and unread come from herdr-agent-inbox, the icon font from herdr-agent-usage.
 #
 #   card.sh claude-statusline        Claude statusLine: report (card.sh session), then run the statusline it replaced
-#   card.sh tool | ask | activity    Claude PreToolUse / PermissionRequest+Elicitation / PostToolUse+Stop hooks
+#   card.sh tool | ask | activity    Claude PreToolUse / PermissionRequest+Elicitation / PostToolUse+Stop+Interrupt hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events, usage)
 #   card.sh worktrees [--throttle]   every worktree of each workspace, and how far its branch is from origin, for the Spaces panel (statusline, plugin events, usage)
@@ -211,7 +211,7 @@ resets_in() {
 
 # hooks <file> <event> <arg> ... : the card hook entries configure adds
 CARD_CMD="sh $here/card.sh"
-claude_hooks='PreToolUse:tool|PermissionRequest:ask|Elicitation:ask|PostToolUse:activity|Stop:activity'
+claude_hooks='PreToolUse:tool|PermissionRequest:ask|Elicitation:ask|PostToolUse:activity|Stop:activity|Interrupt:activity'
 
 strip_card_hooks() {  # drop every hook entry that runs card.sh
   jq '.hooks = ((.hooks // {}) | with_entries(.value |= map(select(([.hooks[]?.command] | map(test("card\\.sh")) | any) | not)) | select(.value | length > 0)))' "$1"
@@ -316,9 +316,10 @@ ask)
 activity)
   [ -n "$HERDR_PANE_ID" ] || exit 0
   in=$(cat); run="$state/run-$HERDR_PANE_ID"; ask="$state/ask-$HERDR_PANE_ID"
-  # a question is answered when the tool it was about has run, or with the turn; then a subagent may still wait
+  # a question is answered when the tool it was about has run, or refused (Interrupt), or with the turn; then a
+  # subagent may still wait
   [ -f "$ask" ] && printf '%s' "$in" | jq -e --slurpfile ask "$ask" "$what"' $ask[0] as $a
-    | if .hook_event_name == "Stop" then $a.sub | not else what[0:80] == $a.ask end' >/dev/null 2>&1 && rm -f "$ask"
+    | if .hook_event_name == "Stop" then $a.sub | not elif .hook_event_name == "Interrupt" then true else what[0:80] == $a.ask end' >/dev/null 2>&1 && rm -f "$ask"
   # the main agent's tool or turn ended; a subagent's tool, or one that ran beside the tool in the row, leaves the
   # row alone. It only shows from a minute on, so most tools have nothing to clear.
   [ -f "$run" ] && printf '%s' "$in" | jq -e --arg id "$(head -1 "$run")" '.agent_id == null and (.tool_use_id // $id) == $id' >/dev/null 2>&1 || exit 0

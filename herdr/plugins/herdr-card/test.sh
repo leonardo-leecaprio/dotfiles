@@ -142,7 +142,8 @@ hook ask '{"agent_id":"a1","tool_name":"Read"}'; hook activity '{"hook_event_nam
 hook ask '{"tool_name":"Bash","tool_input":{"command":"make"}}'; hook activity '{"tool_use_id":"x","tool_name":"Bash","tool_input":{"command":"ls"}}'; got="$got|$(jq -r .ask "$q")"
 hook activity '{"tool_use_id":"y","tool_name":"Bash","tool_input":{"command":"make"}}'; got="$got|$(ls "$q" 2>/dev/null)"
 hook ask '{"hook_event_name":"Elicitation","message":"Your name"}'; got="$got|$(jq -r .ask "$q")"
-if [ "$got" = '|$ Read|$ make||? Your name' ]; then echo "ok   questions, asked and answered"; else echo "FAIL questions: $got"; fail=1; fi
+hook activity '{"hook_event_name":"Interrupt","reason":"permission_denied"}'; got="$got|$(ls "$q" 2>/dev/null)"
+if [ "$got" = '|$ Read|$ make||? Your name|' ]; then echo "ok   questions, asked and answered"; else echo "FAIL questions: $got"; fail=1; fi
 # the row of a tool that died with another session does not come back
 hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_title='
 if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else echo "ok   a tool of another session is forgotten"; fi
@@ -188,7 +189,7 @@ if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; ec
 mkdir -p "$T/.claude"; echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"statusLine":{"type":"command","command":"old line"}}' > "$T/.claude/settings.json"
 j() { jq -r '[(.hooks | to_entries[] | .key + ":" + ([.value[].hooks[].command | if test("card.sh") then "card" else . end] | join("+"))), .model, (.statusLine.command | if test("card.sh") then "card" else . end)] | join(" ")' "$T/.claude/settings.json"; }
 sh "$here/card.sh" configure >/dev/null; sh "$here/card.sh" configure >/dev/null; got=$(j); sh "$here/card.sh" uninstall >/dev/null; got="$got / $(j)"
-want='Stop:echo mine+card PreToolUse:card PermissionRequest:card Elicitation:card PostToolUse:card opus card / Stop:echo mine opus old line'
+want='Stop:echo mine+card PreToolUse:card PermissionRequest:card Elicitation:card PostToolUse:card Interrupt:card opus card / Stop:echo mine opus old line'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # after a restart of herdr, an agent that is only there again has not finished anything
