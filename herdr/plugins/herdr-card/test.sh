@@ -260,6 +260,14 @@ ev working; ev done; echo working > "$T/st"; /bin/sleep 1.5
 got=$(paste -sd'|' - < "$A" | tr '\t' '/'); mv "$T/herdr.keep" "$T/herdr"
 if [ "$got" = 'p1/결제 tests/끝났습니다|p1/결제 tests/답을 기다립니다 · $ make' ]; then echo "ok   alerts: $got"; else echo "FAIL alerts: $got"; fail=1; fi
 
+# a turn that ends with a question keeps it for the card; the next turn that does not, drops it
+c="$T/c.jsonl"; printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}' \
+  '{"type":"assistant","message":{"content":[{"type":"text","text":"다 고쳤습니다.\n\n**PR을 지금 열까요?**\n"}]}}' > "$c"
+hook activity "{\"hook_event_name\":\"Stop\",\"transcript_path\":\"$c\"}"; got=$(jq -r .said "$S/said-p1" 2>/dev/null)
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"끝났습니다."}]}}' >> "$c"
+hook activity "{\"hook_event_name\":\"Stop\",\"transcript_path\":\"$c\"}"; got="$got|$(ls "$S/said-p1" 2>/dev/null)"
+if [ "$got" = 'PR을 지금 열까요?|' ]; then echo "ok   closing question: $got"; else echo "FAIL closing question: $got"; fail=1; fi
+
 # configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away
 mkdir -p "$T/.claude"; echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"statusLine":{"type":"command","command":"old line"}}' > "$T/.claude/settings.json"
 j() { jq -r '[(.hooks | to_entries[] | .key + ":" + ([.value[].hooks[].command | if test("card.sh") then "card" else . end] | join("+"))), .model, (.statusLine.command | if test("card.sh") then "card" else . end)] | join(" ")' "$T/.claude/settings.json"; }

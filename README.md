@@ -28,6 +28,8 @@ Each Claude or Codex agent shows as a card. Working agents are grouped by worksp
                                   nothing has run or come back for 3m+, `! no output · 12m` in orange from 10m
   └ ⇧2 · 3m · ⚑ · ctx 36%        prefix+shift+2 goes to it (past the ninth card, its tab) · time in this state · settled ·
                                   context used; from 75% in orange with a bar (`ctx 82% ▰▰▰▰▱`), from 90% in bold dark orange
+  ✓ CI 캐시 고치기                 a finished card that nobody has opened yet; when its turn ended with a question,
+  │ PR을 지금 열까요?              that question, in up to two rows: it waits for an answer, though herdr calls it done
   ○ 매뉴얼 작성                    a card at rest, done or idle, folds to its title and last line
   └ ⇧4 EDR · 2h · ctx 58%
 ```

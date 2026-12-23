@@ -1,6 +1,6 @@
 # cards.jq: everything on screen that depends on more than one session: each card's place, state and folding,
 # the agents per state of a workspace, the names of the tabs. card.sh cards carries out what this prints.
-#   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask}}}
+#   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask, said}}}
 #   out  view TAB <label>                                   the totals for the head of the Agents panel, every run
 #        spin TAB <pane id> TAB <request>                    per working card, every run: the request that sets its
 #                                                            title, with @F@ where card.sh spin puts the turning mark
@@ -54,6 +54,8 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
     # what the agent asks, in up to four rows. The file keeps the last question of the pane, which may be long answered
     | (if .pin == "0" and .agent == "claude" then $fact.ask // "" else "" end) as $ask
     | ($ask | if . == "" then [] else rows(4) | map(line) end) as $lines
+    # the question a finished agent closed its turn with: it waits for an answer, though herdr calls it done
+    | (if .agent_status == "done" and .pin == "1" then $fact.said // "" else "" end | if . == "" then [] else rows(2) | map(line) end) as $said
     | {
         # herdr's phone layout ignores the rows and lists this name after the tab and the state. It calls an agent
         # idle that finished while nobody was attached
@@ -66,6 +68,7 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
         card_title: ($indent + ($icon[.agent_status] // (if .tokens.flag == "●" then "●" else "○" end)) + " " + $title),
         card_cmd: ($lines[0] // ""), card_cmd2: ($lines[1] // ""), card_cmd3: ($lines[2] // ""), card_cmd4: ($lines[3] // ""),
+        card_said: ($said[0] // ""), card_said2: ($said[1] // ""),
         # the branch, unless it is the main one, which the workspace's row in Spaces shows, or the question names it
         card_where: (if $open and ($fact.branch // "" | IN("", "main", "master") | not) and ($ask | contains($fact.branch) | not)
           then "⌥ " + $fact.branch | line else "" end),

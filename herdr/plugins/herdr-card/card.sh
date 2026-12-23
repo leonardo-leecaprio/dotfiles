@@ -363,6 +363,13 @@ activity)
   # subagent may still wait
   [ -f "$ask" ] && printf '%s' "$in" | jq -e --slurpfile ask "$ask" "$what"' $ask[0] as $a
     | if .hook_event_name == "Stop" then $a.sub | not elif .hook_event_name == "Interrupt" then true else ask == $a.ask and [.agent_id, .tool_name] == $a.by end' >/dev/null 2>&1 && rm -f "$ask"
+  # a turn that ends with a question waits for an answer though herdr calls it done: keep the question for its card
+  if printf '%s' "$in" | jq -e '.hook_event_name == "Stop" and .agent_id == null' >/dev/null 2>&1; then
+    said=$(tail -c 400000 "$(printf '%s' "$in" | jq -r '.transcript_path // empty')" 2>/dev/null | grep '"type":"assistant"' | tail -1 |
+      jq -c --arg pane "$HERDR_PANE_ID" '[.message.content[]? | select(.type == "text") | .text] | join("\n") | split("\n")
+        | map(select(test("\\S"))) | last // "" | gsub("^[#>*\\s-]+|\\*+"; "") | select(test("[?？]\\s*$")) | {$pane, said: .}' 2>/dev/null)
+    if [ -n "$said" ]; then printf '%s\n' "$said" | put "$state/said-$HERDR_PANE_ID"; else rm -f "$state/said-$HERDR_PANE_ID"; fi
+  fi
   # the main agent's tool or turn ended; a subagent's tool, or one that ran beside the tool in the row, leaves the
   # row alone. It only shows from a minute on, so most tools have nothing to clear.
   [ -f "$run" ] && printf '%s' "$in" | jq -e --arg id "$(head -1 "$run")" '.agent_id == null and (.tool_use_id // $id) == $id' >/dev/null 2>&1 || exit 0
@@ -403,7 +410,7 @@ cards)
   set -f # a title may hold a "*"
   # shellcheck disable=SC2046
   printf '%s' "$snapshot" |
-    jq -cs '{snapshot: .[0].result.snapshot, facts: (reduce .[1:][] as $f ({}; .[$f.pane] += $f))}' - $(ls "$state" | sed -En "s#^(facts|ask)-#$state/&#p") |
+    jq -cs '{snapshot: .[0].result.snapshot, facts: (reduce .[1:][] as $f ({}; .[$f.pane] += $f))}' - $(ls "$state" | sed -En "s#^(facts|ask|said)-#$state/&#p") |
     jq -L "$here" -rf "$here/cards.jq" |
     { : > "$state/spin.$$"
     while IFS= read -r line; do

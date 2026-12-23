@@ -112,6 +112,11 @@ if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_pos=04|ca
 got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p2").tokens.flag) = "●"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p2' | tr '\t' '|' | cut -d'|' -f4-)
 if [ "$got" = 'card_pin=1|card_head=1|card_title=⠀⠀● 장바구니 속도 개선|card_pos=03|card_last=└ ⇧3 쇼핑몰 앱' ]; then echo "ok   an unread card"; else echo "FAIL unread: $got"; fail=1; fi
 
+# a finished agent that closed its turn with a question shows it, in up to two rows; once it is looked at, no more
+got=$(printf '%s' "$input" | jq '.facts.p3.said = "PR을 지금 열까요, 아니면 테스트를 더 돌릴까요?"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '\n' | sed -n 's/^card_said2\{0,1\}=//p' | paste -sd'|' -)
+got="$got/$(printf '%s' "$input" | jq '.facts.p3.said = "x?" | (.snapshot.agents[] | select(.pane_id == "p3").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -c 'card_said=.')"
+if [ "$got" = '│ PR을 지금 열까요, 아니면|│   테스트를 더 돌릴까요?/0' ]; then echo "ok   a closing question"; else echo "FAIL closing question: $got"; fail=1; fi
+
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
 want='view ×1 ✓1 ●1 ○3|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'

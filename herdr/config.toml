@@ -63,6 +63,8 @@ row_gap = 0 # herdr-agent-usage
 claude = [
   [{ token = "$card_group", fg = "#574f42", bold = true, rules = [{ starts_with = "━━ needs you", fg = "#a8233f" }, { starts_with = "── finished", fg = "#3f5c20" }] }],
   [{ token = "$card_title", fg = "#2f2a22", bold = false, dim = false, rules = [{ starts_with = "×", fg = "#a8233f", bold = true }, { starts_with = "⠀⠀×", fg = "#a8233f", bold = true }, { starts_with = "✓", fg = "#3f5c20", bold = true }, { starts_with = "⠀⠀✓", fg = "#3f5c20", bold = true }, { starts_with = "●", fg = "#1f5877", bold = true }, { starts_with = "⠀⠀●", fg = "#1f5877", bold = true }, { starts_with = "○", fg = "#5d5445" }, { starts_with = "⠀⠀○", fg = "#5d5445" }] }],
+  [{ token = "$card_said", fg = "#433c31" }],
+  [{ token = "$card_said2", fg = "#433c31" }],
   [{ token = "$card_cmd", fg = "#8a1d35" }],
   [{ token = "$card_cmd2", fg = "#8a1d35" }],
   [{ token = "$card_cmd3", fg = "#8a1d35" }],
@@ -76,6 +78,8 @@ claude = [
 codex = [
   [{ token = "$card_group", fg = "#574f42", bold = true, rules = [{ starts_with = "━━ needs you", fg = "#a8233f" }, { starts_with = "── finished", fg = "#3f5c20" }] }],
   [{ token = "$card_title", fg = "#2f2a22", bold = false, dim = false, rules = [{ starts_with = "×", fg = "#a8233f", bold = true }, { starts_with = "⠀⠀×", fg = "#a8233f", bold = true }, { starts_with = "✓", fg = "#3f5c20", bold = true }, { starts_with = "⠀⠀✓", fg = "#3f5c20", bold = true }, { starts_with = "●", fg = "#1f5877", bold = true }, { starts_with = "⠀⠀●", fg = "#1f5877", bold = true }, { starts_with = "○", fg = "#5d5445" }, { starts_with = "⠀⠀○", fg = "#5d5445" }] }],
+  [{ token = "$card_said", fg = "#433c31" }],
+  [{ token = "$card_said2", fg = "#433c31" }],
   [{ token = "$card_cmd", fg = "#8a1d35" }],
   [{ token = "$card_cmd2", fg = "#8a1d35" }],
   [{ token = "$card_cmd3", fg = "#8a1d35" }],
