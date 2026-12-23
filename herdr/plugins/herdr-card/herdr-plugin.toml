@@ -22,16 +22,16 @@ command = ["sh", "card.sh", "uninstall"]
 command = ["sh", "card.sh", "worktrees"]
 
 [[startup]]
-command = ["sh", "card.sh", "group"]
+command = ["sh", "card.sh", "cards"]
 
 [[events]]
 on = "pane.agent_status_changed"
 command = ["sh", "card.sh", "worktrees", "--throttle"]
 
-# keep each workspace's header on the card at the top of its group
+# keep titles, folding and each group's header in step with the agents' states
 [[events]]
 on = "pane.agent_status_changed"
-command = ["sh", "card.sh", "group"]
+command = ["sh", "card.sh", "cards"]
 
 # an iPhone alert when an agent stops while nobody is at a terminal; off until card.sh phone-setup
 [[events]]

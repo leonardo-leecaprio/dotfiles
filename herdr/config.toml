@@ -50,8 +50,33 @@ rows = [
 row_gap = 0 # herdr-agent-usage
 
 [ui.sidebar.agents.rows_by_agent]
-claude = [[{ token = "$card_group", fg = "#c9bca3", rules = [{ contains = "━", fg = "#574f42", bold = true }] }], [{ token = "$card_tab", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_todo", fg = "#7d4672" }], ["state_icon", { token = "terminal_title_stripped", bold = true, dim = false, fg = "#2f2a22" }], [{ token = "$card_branch", fg = "#5d5445" }], [{ token = "$card_icon", fg = "#93401f" }, { token = "$card_model", fg = "#574f42" }, { token = "$card_effort", fg = "#5d5445" }], [{ token = "$spin", fg = "#7f4410", bold = true, dim = false }, { token = "state_text", bold = false, dim = false, rules = [{ contains = "blocked", fg = "#a8233f", bold = true }, { contains = "working", fg = "#7f4410" }, { contains = "idle", fg = "#5d5445" }] }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7f4410" }, { token = "$card_ctx_hi", fg = "#8c3a12" }, { token = "$card_ctx_crit", fg = "#a8233f", bold = true }], [{ token = "$card_activity", fg = "#5d5445" }], [{ token = "$card_bg", fg = "#185c57" }], [{ token = "$card_shell", fg = "#185c57" }], [{ token = "$card_cmd", fg = "#a8233f" }], [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }]] # herdr-card
-codex = [[{ token = "$card_group", fg = "#c9bca3", rules = [{ contains = "━", fg = "#574f42", bold = true }] }], [{ token = "$card_tab", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }], ["state_icon", { token = "terminal_title_stripped", bold = true, dim = false, fg = "#2f2a22" }], [{ token = "$card_branch", fg = "#5d5445" }], [{ token = "$card_icon", fg = "#2f2a22" }, { token = "$card_model", fg = "#574f42" }, { token = "$card_effort", fg = "#5d5445" }], [{ token = "$spin", fg = "#7f4410", bold = true, dim = false }, { token = "state_text", bold = false, dim = false, rules = [{ contains = "blocked", fg = "#a8233f", bold = true }, { contains = "working", fg = "#7f4410" }, { contains = "idle", fg = "#5d5445" }] }, { token = "$card_bg", fg = "#185c57" }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7f4410" }, { token = "$card_ctx_hi", fg = "#8c3a12" }, { token = "$card_ctx_crit", fg = "#a8233f", bold = true }], [{ token = "$card_cmd", fg = "#a8233f" }], [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }]] # herdr-card
+# herdr-card: cards.jq writes the title and the rows under it, "│" and "└" draw the branch
+claude = [
+  [{ token = "$card_group", fg = "#574f42", bold = true }],
+  [{ token = "$card_title", fg = "#2f2a22", bold = true, dim = false, rules = [{ starts_with = "×", fg = "#a8233f" }, { starts_with = "⠀⠀×", fg = "#a8233f" }, { starts_with = "✓", fg = "#3f5c20" }, { starts_with = "⠀⠀✓", fg = "#3f5c20" }, { starts_with = "○", fg = "#5d5445", bold = false }, { starts_with = "⠀⠀○", fg = "#5d5445", bold = false }] }],
+  [{ token = "$card_where", fg = "#5d5445" }],
+  [{ token = "$card_model", fg = "#574f42" }, { token = "$spin", fg = "#7f4410", bold = true, dim = false }],
+  [{ token = "$card_todo", fg = "#7d4672" }],
+  [{ token = "$card_activity", fg = "#5d5445" }],
+  [{ token = "$card_bg", fg = "#185c57" }],
+  [{ token = "$card_shell", fg = "#185c57" }],
+  [{ token = "$card_cmd", fg = "#a8233f" }],
+  [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }],
+  [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7f4410" }, { token = "$card_ctx_hi", fg = "#8c3a12" }, { token = "$card_ctx_crit", fg = "#a8233f", bold = true }],
+]
+codex = [
+  [{ token = "$card_group", fg = "#574f42", bold = true }],
+  [{ token = "$card_title", fg = "#2f2a22", bold = true, dim = false, rules = [{ starts_with = "×", fg = "#a8233f" }, { starts_with = "⠀⠀×", fg = "#a8233f" }, { starts_with = "✓", fg = "#3f5c20" }, { starts_with = "⠀⠀✓", fg = "#3f5c20" }, { starts_with = "○", fg = "#5d5445", bold = false }, { starts_with = "⠀⠀○", fg = "#5d5445", bold = false }] }],
+  [{ token = "$card_where", fg = "#5d5445" }],
+  [{ token = "$card_model", fg = "#574f42" }, { token = "$spin", fg = "#7f4410", bold = true, dim = false }],
+  [{ token = "$card_todo", fg = "#7d4672" }],
+  [{ token = "$card_activity", fg = "#5d5445" }],
+  [{ token = "$card_bg", fg = "#185c57" }],
+  [{ token = "$card_shell", fg = "#185c57" }],
+  [{ token = "$card_cmd", fg = "#a8233f" }],
+  [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }],
+  [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7f4410" }, { token = "$card_ctx_hi", fg = "#8c3a12" }, { token = "$card_ctx_crit", fg = "#a8233f", bold = true }],
+]
 
 [keys]
 

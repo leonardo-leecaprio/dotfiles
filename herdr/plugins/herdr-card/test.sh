@@ -23,6 +23,8 @@ stub herdr 'case "$1 $2" in
 "workspace list") echo "{\"result\":{\"workspaces\":[{\"workspace_id\":\"w1\"},{\"workspace_id\":\"w2\"}]}}" ;;
 "pane list") echo "{\"result\":{\"panes\":[{\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"agent\":\"claude\",\"cwd\":\"/r\"},{\"pane_id\":\"p2\",\"workspace_id\":\"w1\",\"cwd\":\"/r\"}]}}" ;;
 "worktree list") echo "{\"result\":{\"source\":{\"repo_root\":\"/r\"},\"worktrees\":[$WTS]}}" ;;
+"pane get") echo "{\"result\":{\"pane\":{\"agent_status\":\"working\"}}}" ;;
+"api snapshot") echo "{\"result\":{\"snapshot\":{\"workspaces\":[{\"workspace_id\":\"w1\",\"label\":\"EDR\"}],\"tabs\":[{\"tab_id\":\"t1\",\"label\":\"1\"}],\"agents\":[{\"agent\":\"claude\",\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"tab_id\":\"t1\",\"agent_status\":\"working\",\"terminal_title_stripped\":\"a * b\",\"tokens\":{}}]}}}" ;;
 *) echo "$*" >> "$T/log" ;;
 esac'
 fail=0
@@ -67,11 +69,13 @@ if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; ec
 # todo list only means that Claude goes on with the result. None of these may alert.
 settle() { i=0; until grep -q "$1" "$T/log" || [ $i -ge 50 ]; do sleep .1; i=$((i + 1)); done; sleep .3; }
 plan='{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__ccd_turn__update_plan","input":{"items":[{"content":"a","status":"%s"}]}}]}}\n'
-status() { : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\":{\"current_dir\":\"/r/a\"}}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_todo='; cat "$T/log" >> "$T/all"; }
+status() { : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\":{\"current_dir\":\"/r/a\"}}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_title='; cat "$T/log" >> "$T/all"; }
 : > "$T/all"; : > "$T/tty"
 # shellcheck disable=SC2059
 printf "$plan" in_progress >> "$T/s.jsonl"; status
-grep -q 'card_bg=↳ x' "$T/all" || { echo "FAIL the subagent is not on the card"; fail=1; }
+got=$(sed 's/ --token /\n/g' "$T/all" | grep -E '^card_(bg|todo|title)=.' | paste -sd';' -)
+want='card_bg=│ ↳ x · 0m;card_title=◐ a * b;card_todo=│ ≡ 1/1 a'
+if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 echo '{"text":"<task-id>ab12</task-id> <summary>Agent x completed</summary>"}' >> "$T/s.jsonl"
 # shellcheck disable=SC2059
 printf "$plan" completed >> "$T/s.jsonl"; status
@@ -82,17 +86,28 @@ if [ -z "$got" ]; then echo "ok   no alert for a finished subagent, todo list or
 # the quota of each window the account reports, "!" from 90%, on the top Claude card
 quota() {
   : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"rate_limits\":$1}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_quota='
-  got=$(sed -n 's/.*--token card_quota=//p' "$T/log" | head -1)
+  got=$(sed -n 's/.*--token card_quota=│ \(.*\) --token card_last.*/\1/p' "$T/log" | head -1)
   if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
 }
 in2h=$(( $(date +%s) + 7890 )); in4d=$(( $(date +%s) + 385230 ))
 quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" 'quota 7d 38% ↻4d11h'
-quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d11h'
+quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d'
 # every session reports the numbers of its own last reply, so an idle one is behind, and a new one has none yet
-quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d11h'
-quota '{}' '5h 42% ↻2h11m !7d 93% ↻4d11h'
+quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d'
+quota '{}' '5h 42% ↻2h11m !7d 93% ↻4d'
 # a new window starts low
-quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10000))}}" '5h 3% ↻4h58m !7d 93% ↻4d11h'
+quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10000))}}" '5h 3% ↻4h58m !7d 93% ↻4d'
+
+# a tool that has run for a minute: its description, else its command without the leading cd
+act() {
+  : > "$T/log"; echo "{\"tool_use_id\":\"u1\",\"tool_name\":\"Bash\",\"tool_input\":$1}" | HERDR_PANE_ID=p1 sh "$here/card.sh" tool
+  touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$T/.local/state/herdr-card/run-p1"
+  echo "{\"transcript_path\":\"$T/s.jsonl\"}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_title='
+  got=$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')
+  if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
+}
+act '{"command":"cd /a/b && npm test","description":"전체 테스트를 병렬로 실행"}' '│ ⏱ 전체 테스트를 병렬… · 6m'
+act '{"command":"cd /a/b && npm test"}' '│ ⏱ $ npm test · 6m'
 
 # the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret
 secret=0123456789abcdef0123456789abcdef

@@ -13,20 +13,25 @@
 Each Claude or Codex agent shows as a card, grouped by workspace:
 
 ```
-━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━━    workspace header on its first card; the other cards open with ┄┄┄
-tab 2 · 3m · ☰ 5/8                 tab · time in current state · todo step (while steps remain)
-● Ghostty에서 이미지 붙여넣기        state icon · session title
-⎇ feat/windivert-sni               git branch of the directory it works in
-[icon] · Opus 5.5 · medium         model · effort
-◓ · working · ctx ▰▰▱▱▱ 36%        turns while it works · state · context used (yellow 50%+, orange 75%+, red 90%+)
-⏱ $ npm test · 6m                  what it has been doing for 1m+ while working: a tool, or `no output 4m`
-↳ #11 WinDivert SNI b… · 12m +1    running subagents: the first one's description, how long it has run, +N more
-$ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
+━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━   workspace, on its most urgent card
+  ◐ Ghostty에서 이미지 붙여넣기     state and session title: ◐ working, × blocked (red), ✓ done (green), ○ idle (faint)
+  │ ⎇ feat/windivert-sni          git branch of the directory it works in
+  │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
+  │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
+  │ ⏱ Run the tests · 6m          what it has been doing for 1m+: a tool, or `no output 4m`
+  │ ↳ #11 WinDivert SNI … · 12m +1    running subagents: the first one's description, how long it has run, +N more
+  │ $ npm run build · 2m          background shell
+  │ $ git push origin feat/sta…   command waiting for approval (only while blocked)
+  │ quota 7d 38% ↻4d11h           the account's quota, on the top Claude card
+  └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
+  ○ 매뉴얼 작성                    an idle card folds to its title and last line
+  └ tab 4 · 2h · ctx 58% ▰▰▰▱▱
 ```
 
 Inside a workspace the most urgent card comes first (blocked, then done, working, idle), as
-herdr-agent-inbox ranks them. Its Inbox view sorts across workspaces, so `card.sh group` sets a
-view that groups by workspace first, on every statusline refresh and agent state change.
+herdr-agent-inbox ranks them. Its Inbox view sorts across workspaces, so `card.sh cards` sets a
+view that groups by workspace first, on every statusline refresh and agent state change. Each session records its
+own facts in `~/.local/state/herdr-card/facts-<pane>`; `cards.jq` turns them and one herdr snapshot into every card.
 
 herdr alone decides when to alert: `[ui.toast] delivery = "terminal"` sends one desktop notification when an
 agent stops or waits for an answer. herdr reads the whole Claude screen, so an agent whose turn has ended

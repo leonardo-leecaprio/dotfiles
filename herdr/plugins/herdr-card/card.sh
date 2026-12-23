@@ -8,7 +8,7 @@
 #   card.sh claude-statusline        Claude statusLine: report, then run the statusline it replaced
 #   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
-#   card.sh group                    agents panel grouped by workspace, a header on each group (statusline, plugin events)
+#   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events)
 #   card.sh worktrees [--throttle]   every worktree of each workspace, and how far its branch is from origin, for the Spaces panel (statusline, plugin events, usage)
 #   card.sh usage                    this Mac's CPU, memory and free disk on top of the Spaces panel (config.toml, every 10 s)
 #   card.sh codex-session            Codex SessionStart hook
@@ -18,9 +18,11 @@
 here=$(cd "$(dirname "$0")" && pwd)
 state="$HOME/.local/state/herdr-card"
 mkdir -p "$state"
+# text <jq program> [jq options and files]: jq with the column-aware helpers of text.jq
+text() { prog=$1; shift; jq -L "$here" "include \"text\"; $prog" "$@"; }
 usage_state="$HOME/.local/state/herdr/plugins/herdr-agent-usage"
 
-# meter <used percent> -> "▰▱▱▱▱ 27%" (5 cells: "blocked · ctx ▰▰▰▰▰ 100%" fits 31 columns)
+# meter <used percent> -> "ctx 27% ▰▱▱▱▱"; a row that runs out of room loses the bar first
 meter() {
   n=$(( ($1 * 5 + 50) / 100 )); [ "$n" -gt 5 ] && n=5
   bar=""; i=0
@@ -28,7 +30,7 @@ meter() {
     if [ $i -lt "$n" ]; then bar="${bar}▰"; else bar="${bar}▱"; fi
     i=$((i + 1))
   done
-  printf '%s %s%%' "$bar" "$1"
+  printf 'ctx %s%% %s' "$1" "$bar"
 }
 
 # level <used percent> -> n | mid (50%+) | hi (75%+) | crit (90%+)
@@ -52,13 +54,19 @@ level_tokens() {
   done
 }
 
-ctx_tokens() { level_tokens ctx "$(level "$1")" "ctx $(meter "$1")"; }
+ctx_tokens() { level_tokens ctx "$(level "$1")" "$(meter "$1")"; }
 
-# branch <dir> -> "⎇ feat/herdr-card" | "⎇ 3f2a1c9" (detached) | nothing outside a repo, cut to 31 columns
+# branch <dir> -> feat/herdr-card | 3f2a1c9 (detached) | nothing outside a repo
 branch() {
   b=$(git -C "$1" branch --show-current 2>/dev/null) || return 0
   [ -n "$b" ] || b=$(git -C "$1" rev-parse --short HEAD 2>/dev/null) || return 0
-  printf '%s' "$b" | jq -Rr 'if length > 29 then .[0:28] + "…" else . end | "⎇ " + .'
+  printf '%s' "$b"
+}
+
+# facts <branch> <model> <effort> <plan>: what cards.jq needs to know about this session
+facts() {
+  jq -cn '$ARGS.positional as [$pane, $branch, $model, $effort, $plan] | {$pane, $branch, $model, $effort, $plan}' \
+    --args "$HERDR_PANE_ID" "$@" > "$state/new-facts-$HERDR_PANE_ID.$$" && mv "$state/new-facts-$HERDR_PANE_ID.$$" "$state/facts-$HERDR_PANE_ID"
 }
 
 # dur <seconds> -> 12m | 1h05m
@@ -66,17 +74,16 @@ dur() {
   if [ "$1" -lt 3600 ]; then echo "$(($1 / 60))m"; else printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60)); fi
 }
 
-# subagents <meta.json of the first running subagent> <running count> -> "↳ #11 WinDivert SNI · 12m +1":
-# its description cut to fit 31 columns, how long it has run (since its meta.json was created), +N more
+# subagents <meta.json of the first running subagent> <running count> -> "│ ↳ #11 WinDivert SNI · 12m +1":
+# its description, how long it has run (since its meta.json was created), +N more
 subagents() {
   [ "$2" -gt 0 ] || return 0
   more=""; [ "$2" -gt 1 ] && more=" +$(($2 - 1))"
-  born=$(stat -f %B "$1" 2>/dev/null) || { echo "↳ bg $2"; return 0; }
-  jq -r --arg tail " · $(dur $(( $(date +%s) - born )))$more" '(29 - ($tail | length)) as $w
-    | .description | (if length > $w then .[0:$w - 1] + "…" else . end) | "↳ " + . + $tail' "$1" 2>/dev/null || echo "↳ bg $2"
+  born=$(stat -f %B "$1" 2>/dev/null) || { echo "│ ↳ bg $2"; return 0; }
+  text '"↳ " + .description | line($tail)' -r --arg tail " · $(dur $(( $(date +%s) - born )))$more" "$1" 2>/dev/null || echo "│ ↳ bg $2"
 }
 
-# doing <transcript> <running subagents> -> "⏱ $ npm test · 6m" | "no output 4m" | nothing: what the
+# doing <transcript> <running subagents> -> "│ ⏱ Run the tests · 6m" | "│ no output 4m" | nothing: what the
 # main agent has done for 1m+, for the activity row. A tool runs from its PreToolUse (run-<pane>, written
 # by the tool hook) until its result reaches the transcript, which also covers an Esc that skips
 # PostToolUse. "no output" is 3m+ without a transcript write: long thinking or a hung API call alike.
@@ -86,11 +93,10 @@ doing() {
   now=$(date +%s); run="$state/run-$HERDR_PANE_ID"
   if [ -f "$run" ] && ! grep -qF "\"tool_use_id\":\"$(head -1 "$run")\"" "$1" 2>/dev/null; then
     t=$(( now - $(stat -f %m "$run") ))
-    [ "$t" -ge 60 ] && sed -n 2p "$run" | jq -Rr --arg tail " · $(dur "$t")" '(29 - ($tail | length)) as $w
-      | (if length > $w then .[0:$w - 1] + "…" else . end) | "⏱ " + . + $tail'
+    [ "$t" -ge 60 ] && sed -n 2p "$run" | text '"⏱ " + . | line($tail)' -Rr --arg tail " · $(dur "$t")"
   elif [ "$2" -eq 0 ] && [ -f "$1" ]; then
     t=$(( now - $(stat -f %m "$1") ))
-    [ "$t" -ge 180 ] && echo "no output $(dur "$t")"
+    [ "$t" -ge 180 ] && echo "│ no output $(dur "$t")"
   fi
 }
 
@@ -130,21 +136,19 @@ running_shells() {
   done
 }
 
-# shell_row <transcript> <running_shells output> -> "$ Run the test suite · 6m +1": the oldest running
-# shell's description (else its command) cut to fit 31 columns, how long it has run (since its output
-# file was created), +N more
+# shell_row <transcript> <running_shells output> -> "│ $ Run the test suite · 6m +1": the oldest running
+# shell's description (else its command), how long it has run (since its output file was created), +N more
 shell_row() {
   [ -n "$2" ] || return 0
   n=$(printf '%s\n' "$2" | grep -c .)
   more=""; [ "$n" -gt 1 ] && more=" +$((n - 1))"
   f=$(printf '%s\n' "$2" | head -1 | cut -f1); id=$(printf '%s\n' "$2" | head -1 | cut -f2)
   born=$(stat -f %B "$f" 2>/dev/null) || born=$(date +%s)
-  grep -F "\"id\":\"$id\"" "$1" | jq -r --arg id "$id" --arg tail " · $(dur $(( $(date +%s) - born )))$more" '
-    .message.content[]? | select(.type? == "tool_use" and .id == $id) | .input | (.description // .command) | gsub("\\s+"; " ")
-    | (29 - ($tail | length)) as $w | (if length > $w then .[0:$w - 1] + "…" else . end) | "$ " + . + $tail' 2>/dev/null | head -1
+  grep -F "\"id\":\"$id\"" "$1" | text '.message.content[]? | select(.type? == "tool_use" and .id == $id) | .input
+    | "$ " + ((.description // .command) | gsub("\\s+"; " ")) | line($tail)' -r --arg id "$id" --arg tail " · $(dur $(( $(date +%s) - born )))$more" 2>/dev/null | head -1
 }
 
-# plan <transcript> -> "☰ 5/8" (or "☰ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
+# plan <transcript> -> "≡ 5/8" (or "≡ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
 # Claude app shows, replayed from its update_plan calls (items replaces the list, advance moves to the
 # next pending step, done/start mark steps by their 1-based number)
 plan() {
@@ -161,7 +165,7 @@ plan() {
       end)
     | select(length > 0)
     | (map(.status) | index("in_progress")) as $c
-    | (if $c then "☰ \($c + 1)/\(length)" else "☰ \(map(select(.status == "completed")) | length)/\(length) done" end),
+    | (if $c then "≡ \($c + 1)/\(length)" else "≡ \(map(select(.status == "completed")) | length)/\(length) done" end),
       (.[] | ({completed: "✔", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
 }
 
@@ -230,34 +234,32 @@ claude-statusline)
         [ "$u" -ge 90 ] && over="!" || over=""
         quota="${quota:+$quota }$over${w#*:} $u% ↻$(resets_in "$r")"
       done
-      # two windows fill the row, so only a single one is labelled
-      case "$quota" in *h\ *d\ * | "") ;; *) quota="quota $quota" ;; esac
+      # two windows only fit without their label and the hours after the days
+      case "$quota" in "") ;; *h\ *d\ *) quota=$(printf '%s' "$quota" | sed 's/\(↻[0-9]*d\)[0-9]*h/\1/') ;; *) quota="quota $quota" ;; esac
       IFS='
 '
       # shellcheck disable=SC2046
-      pane=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null)
-      tab=$(printf '%s' "$pane" | jq -r '.result.pane.tab_id')
-      tab=$(herdr tab list 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[] | select(.tab_id == $t) | .label')
+      status=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.agent_status')
       ids=$(running_subagents "$transcript")
       bg=$(printf '%s' "$ids" | grep -c .)
       sh_list=$(running_shells "$transcript")
       shells=$(printf '%s' "$sh_list" | grep -c .)
       shrow=$(shell_row "$transcript" "$sh_list")
       sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
-      # todo marker on the card while steps remain; the transcript path is kept for the todo popup
-      todo=$(plan "$transcript" | head -1)
-      case "$todo" in *" done") todo="" ;; esac
+      # the current step of the todo list while steps remain; the transcript path is kept for the todo popup
+      todo=$(plan "$transcript" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
-      # the quota is the account's, so group shows it on one card only
+      # the quota is the account's, so cards.jq shows it on one card only
       printf '%s' "$quota" > "$state/quota"
       # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
-      act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" $((bg + shells)))
+      act=""; [ "$status" = working ] && act=$(doing "$transcript" $((bg + shells)))
       # where the session and those subagents work now, read by the worktrees command; herdr's cwd for the
       # pane stays where Claude was started
       # shellcheck disable=SC2046
       printf '%s\n' "$dir" $(for id in $ids; do tail -n 20 "${transcript%.jsonl}/subagents/agent-$id.jsonl" 2>/dev/null | grep -o '"cwd":"[^"]*"' | tail -1 | cut -d'"' -f4; done) > "$state/wt-$HERDR_PANE_ID"
-      publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" "card_branch=$(branch "$dir")" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_shell=$shrow" "card_todo=$todo"
-      sh "$here/card.sh" group
+      facts "$(branch "$dir")" "${model% (*}" "$effort" "$todo"
+      publish $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_shell=$shrow"
+      sh "$here/card.sh" cards
       sh "$here/card.sh" worktrees --throttle
     ) &
   fi
@@ -268,19 +270,19 @@ tool)
   # remember what is about to run, in case it stops for approval (a subagent's tool too)
   [ -n "$HERDR_PANE_ID" ] || exit 0
   in=$(cat)
-  printf '%s' "$in" | jq -r '"$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name) | gsub("\\s+"; " ") | if length > 30 then .[0:29] + "…" else . end' \
+  printf '%s' "$in" | jq -r '"$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name) | gsub("\\s+"; " ") | sub("^\\$ cd [^ ]+ ?(&&|;) ?"; "$ ") | .[0:80]' \
     > "$state/cmd-$HERDR_PANE_ID" 2>/dev/null
-  # the main agent's tool in flight, for the activity row: its tool_use_id, then the command; the file's
-  # mtime is its start. Subagents run in the same process and fire these hooks with agent_id set.
+  # the main agent's tool in flight, for the activity row: its tool_use_id, then what it does in words, else the
+  # command; the file's mtime is its start. Subagents run in the same process and fire these hooks with agent_id set.
   printf '%s' "$in" | jq -e '.agent_id == null' >/dev/null 2>&1 &&
-    { printf '%s' "$in" | jq -r .tool_use_id; cat "$state/cmd-$HERDR_PANE_ID"; } > "$state/run-$HERDR_PANE_ID"
+    { printf '%s' "$in" | jq -r '.tool_use_id, (.tool_input.description // empty | gsub("\\s+"; " ") | .[0:80])'; cat "$state/cmd-$HERDR_PANE_ID"; } > "$state/run-$HERDR_PANE_ID"
   ;;
 notify)
   # show the remembered command only while it waits for approval
   [ -n "$HERDR_PANE_ID" ] || exit 0
   kind=$(jq -r '.notification_type // (if (.message // "" | test("permission"; "i")) then "permission_prompt" else "" end)')
   if [ "$kind" = permission_prompt ]; then
-    publish "card_cmd=$(cat "$state/cmd-$HERDR_PANE_ID" 2>/dev/null)"
+    publish "card_cmd=$(text line -Rr "$state/cmd-$HERDR_PANE_ID" 2>/dev/null)"
   fi
   ;;
 activity)
@@ -312,35 +314,26 @@ todo-popup)
   printf '\n  %s[2m아무 키나 누르면 닫힙니다%s[0m' "$e" "$e"
   stty raw -echo 2>/dev/null; dd bs=1 count=1 >/dev/null 2>&1; stty sane 2>/dev/null
   ;;
-group)
+cards)
   # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
-  # so set a view that groups by workspace first, on every run. Every card opens with a rule row: the
-  # group's head, its lowest-rank card (blocked first), gets the "━━ EDR ━━━" header and card_head=0 pins
-  # it on top of the group; the others get a light "┄┄┄" rule that recedes behind the group's.
+  # so set a view that groups by workspace first, on every run; card_head=0 pins a group's top card.
   printf '%s\n' '{"id":"card:view","method":"agent.view.set","params":{"source":"user:card","label":"Spaces","sort":[{"field":"workspace_order","order":"asc"},{"field":{"token":"card_head"},"order":"asc"},{"field":{"token":"rank"},"order":"asc"},{"field":"state_change_seq","order":"desc"}]}}' |
     nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" >/dev/null 2>&1
-  wss=$(herdr workspace list 2>/dev/null)
-  labels=$(printf '%s' "$wss" | jq -c '[.result.workspaces[] | {(.workspace_id): .label}] | add')
-  order=$(printf '%s' "$wss" | jq -c '[.result.workspaces[].workspace_id]')
-  panes=$(herdr pane list 2>/dev/null)
-  printf '%s' "$panes" | jq -r --argjson ws "${labels:-null}" '
-    [.result.panes[] | select(.agent)] | group_by(.workspace_id)[]
-    | (min_by(.tokens.rank // "9").pane_id) as $h | .[]
-    | (if .pane_id == $h then "0" else "1" end) as $head
-    | (if $head == "0" then ("━━ " + ($ws[.workspace_id] // .workspace_id) + " ") | . + ("━" * ([31 - length, 1] | max)) else "┄" * 31 end) as $group
-    | select(.tokens.card_head != $head or (.tokens.card_group // "") != $group)
-    | [.pane_id, $head, $group] | @tsv' |
-    while IFS='	' read -r pane head group; do
-      herdr pane report-metadata "$pane" --source user:card --token "card_head=$head" --token "card_group=$group" >/dev/null 2>&1
-    done
-  # the quota (written by claude-statusline) on the topmost Claude card only, cleared on the rest
-  printf '%s' "$panes" | jq -r --argjson order "${order:-[]}" --arg q "$(cat "$state/quota" 2>/dev/null)" '
-    [.result.panes[] | select(.agent == "claude")]
-    | (sort_by(.workspace_id as $w | [($order | indices($w)[0] // 999), (.tokens.card_head // "1"), (.tokens.rank // "9")]) | first.pane_id) as $top
-    | .[] | (if .pane_id == $top then $q else "" end) as $want
-    | select((.tokens.card_quota // "") != $want) | [.pane_id, $want] | @tsv' |
-    while IFS='	' read -r pane want; do
-      herdr pane report-metadata "$pane" --source user:card --token "card_quota=$want" >/dev/null 2>&1
+  snapshot=$(herdr api snapshot 2>/dev/null) || exit 0
+  set -f # a title may hold a "*"
+  # shellcheck disable=SC2046
+  printf '%s' "$snapshot" |
+    jq -cs --arg quota "$(cat "$state/quota" 2>/dev/null)" '{snapshot: .[0].result.snapshot, facts: (.[1:] | INDEX(.pane)), $quota}' - $(ls "$state" | sed -n "s#^facts-#$state/&#p") |
+    jq -L "$here" -rf "$here/cards.jq" |
+    while IFS= read -r line; do
+      IFS='	'
+      # shellcheck disable=SC2086
+      set -- $line
+      IFS=' '
+      pane=$1; shift
+      n=$#
+      while [ "$n" -gt 0 ]; do set -- "$@" --token "$1"; shift; n=$((n - 1)); done
+      herdr pane report-metadata "$pane" --source user:card "$@" >/dev/null 2>&1
     done
   ;;
 worktrees)
@@ -425,7 +418,9 @@ codex-session)
   IFS='
 '
   # shellcheck disable=SC2046
-  publish "card_icon=$(printf '\356\206\241')" "card_model=${model:-codex}" "card_effort=$effort" "card_branch=$(branch "${dir:-$PWD}")" $(ctx_tokens "$ctx")
+  [ -n "$HERDR_PANE_ID" ] && facts "$(branch "${dir:-$PWD}")" "${model:-codex}" "$effort" ""
+  # shellcheck disable=SC2046
+  publish $(ctx_tokens "$ctx")
   ;;
 phone-setup)
   url=$(printf '%s' "$2" | sed -En 's#^(https://[^/]+/[A-Za-z0-9_-]+).*#\1#p')
