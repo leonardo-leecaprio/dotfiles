@@ -103,7 +103,7 @@ Five plugins, no changes to herdr itself:
 | Plugin | Gives |
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, inbox popup |
-| [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
+| [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font |
 | [herdr-spinner](https://github.com/hasuwini77/herdr-spinner) | the turning mark on a working card |
 | [Heeler](https://github.com/ZingerLittleBee/Heeler) | read and answer the agents from the iPhone |
 | `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo marker and popup, command awaiting approval, account quota, worktree rows, commits behind origin and to push, CPU / memory / free disk |

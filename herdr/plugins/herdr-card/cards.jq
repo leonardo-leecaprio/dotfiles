@@ -33,7 +33,7 @@ include "text";
     | {
         # herdr's phone layout ignores the rows and lists this name after the tab and the state. It calls an agent
         # idle that finished while nobody was attached
-        display_agent: (if $ask != "" then $ask else (if .agent_status == "done" then "✓ " else "" end) + (.terminal_title_stripped // "") end),
+        display_agent: (if $ask != "" then $ask else (if .agent_status == "done" then "✓ " else "" end) + (.terminal_title_stripped // .agent) end),
         card_pin: .pin,
         card_head: (if $head then "0" else "1" end),
         card_group: (if $head then "━━ " + (if .pin == "0" then "needs you" else $space | fit(24) end) + " " | . + "━" * ([32 - cols, 1] | max) else "" end),
@@ -49,15 +49,17 @@ include "text";
         card_last: ("└ " + (if .pin == "0" then $space | fit(10)
           elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))
       }
+    # as herdr stores it, or it would count as changed on every run
+    | map_values(.[0:80] | rtrimstr(" "))
     | with_entries(select(.value != ((if .key == "display_agent" then $a.display_agent else $a.tokens[.key] end) // "")))
     | select(length > 0)
     | ["pane", $a.pane_id, (to_entries[] | .key + "=" + .value)]),
-  # alerts and the tab bar only know a tab by its name: add the session title to a tab that has just its number
-  (group_by(.tab_id)[]
-    | select(length == 1)[0]
-    | $tabs[.tab_id] as $tab
-    | select($tab.label | test("^[0-9]+($|" + $blank + ")"))
-    | "\($tab.place)" + $blank + ((.terminal_title_stripped // .agent) | fit(16))
+  # alerts and the tab bar only know a tab by its name: a tab without a name gets its number and the title of the one
+  # agent in it
+  ((group_by(.tab_id) | INDEX(.[0].tab_id)) as $agents
+    | $tabs[] | . as $tab
+    | select(.label | test("^[0-9]+($|" + $blank + ")"))
+    | "\(.place)" + ($agents[.tab_id] // [] | if length == 1 then $blank + (.[0] | .terminal_title_stripped // .agent | fit(16)) else "" end)
     | select(. != $tab.label)
     | ["tab", $tab.tab_id, .]),
   # the same marks as on the cards, the most urgent first; ● and ⚑ are an idle agent marked unread or settled by hand

@@ -2,11 +2,10 @@
 # herdr-card: the parts of the agent card herdr and other plugins can't see.
 # Claude and Codex know their model, effort, context, running subagents and the command awaiting
 # approval; this script reports them as pane metadata ($card_* tokens).
-# Titles, ages, settle and state counts come from herdr-agent-inbox; the icon font and
-# Codex context from herdr-agent-usage.
+# Ages, settle and unread come from herdr-agent-inbox, the icon font from herdr-agent-usage.
 #
 #   card.sh claude-statusline        Claude statusLine: report (card.sh session), then run the statusline it replaced
-#   card.sh tool | ask | activity    Claude PreToolUse / PermissionRequest / PostToolUse+Stop hooks
+#   card.sh tool | ask | activity    Claude PreToolUse / PermissionRequest+Elicitation / PostToolUse+Stop hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events, usage)
 #   card.sh worktrees [--throttle]   every worktree of each workspace, and how far its branch is from origin, for the Spaces panel (statusline, plugin events, usage)
@@ -24,10 +23,9 @@ mkdir -p "$state"
 text() { prog=$1; shift; jq -L "$here" "include \"text\"; $prog" "$@"; }
 # put <file>: write stdin to it in one step, so nobody reads half of it
 put() { cat > "$state/new.$$" && mv "$state/new.$$" "$1"; }
-usage_state="$HOME/.local/state/herdr/plugins/herdr-agent-usage"
 
 # a tool call in one line: the question it asks, or its command without the folder changes and variables before it
-what='def what: ((.tool_input.questions[0]?.question? | strings | "? " + .)
+what='def what: ((.tool_input.questions[0]?.question? // .message | strings | "? " + .)
     // "$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name | tostring))
   | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ");'
 
@@ -213,7 +211,7 @@ resets_in() {
 
 # hooks <file> <event> <arg> ... : the card hook entries configure adds
 CARD_CMD="sh $here/card.sh"
-claude_hooks='PreToolUse:tool|PermissionRequest:ask|PostToolUse:activity|Stop:activity'
+claude_hooks='PreToolUse:tool|PermissionRequest:ask|Elicitation:ask|PostToolUse:activity|Stop:activity'
 
 strip_card_hooks() {  # drop every hook entry that runs card.sh
   jq '.hooks = ((.hooks // {}) | with_entries(.value |= map(select(([.hooks[]?.command] | map(test("card\\.sh")) | any) | not)) | select(.value | length > 0)))' "$1"
@@ -320,7 +318,10 @@ activity)
   # row, leaves the activity row alone. The row only shows
   # from a minute on, so most tools have nothing to clear.
   run="$state/run-$HERDR_PANE_ID"; in=$(cat)
-  case "$in" in *'"hook_event_name":"Stop"'*) jq -e .sub "$state/ask-$HERDR_PANE_ID" >/dev/null 2>&1 || rm -f "$state/ask-$HERDR_PANE_ID" ;; esac
+  # a question is answered when the tool it was about has run, or with the turn; then a subagent may still wait
+  ask="$state/ask-$HERDR_PANE_ID"
+  [ -f "$ask" ] && printf '%s' "$in" | jq -e --slurpfile ask "$ask" "$what"' $ask[0] as $a
+    | if .hook_event_name == "Stop" then $a.sub | not else what[0:80] == $a.ask end' >/dev/null 2>&1 && rm -f "$ask"
   [ -n "$HERDR_PANE_ID" ] && [ -f "$run" ] && printf '%s' "$in" | jq -e --arg id "$(head -1 "$run")" '.agent_id == null and (.tool_use_id // $id) == $id' >/dev/null 2>&1 || exit 0
   began=$(stat -f %m "$run"); rm -f "$run"
   [ $(( $(date +%s) - began )) -lt 60 ] || publish "card_activity="
@@ -425,7 +426,7 @@ worktrees)
   ;;
 usage)
   # row 0 of the Spaces panel: this Mac's usage on the first workspace, with the account's quota below it, and a
-  # light rule on the others. herdr
+  # light rule on the others. The quota is as new as the last Claude session that reported. herdr
   # indents every row but a space's first, so without the rule the names would not line up.
   # The tokens expire after 30 s, so numbers from a stopped updater disappear instead of going stale.
   # iostat's columns are 3 wide and touch at 100 ("  0  0100"), so cut idle by position
@@ -444,7 +445,7 @@ usage)
   elif [ $disk_lv = crit ] && [ ! -f "$state/disk-low" ]; then : > "$state/disk-low"; herdr notification show "Disk low" --body "${disk}G free" >/dev/null 2>&1; fi
   IFS='
 '
-  row=$(level_tokens cpu $cpu_lv "cpu $cpu%"; level_tokens mem $mem_lv "mem $mem%"; level_tokens disk $disk_lv "${disk}G free"; echo "card_quota=$(cat "$state/quota" 2>/dev/null)"; echo card_rule=)
+  row=$(level_tokens cpu $cpu_lv "cpu $cpu%"; level_tokens mem $mem_lv "mem $mem%"; level_tokens disk $disk_lv "${disk}G free"; echo "card_quota=$(find "$state/quota" -mmin -5 -exec cat {} + 2>/dev/null)"; echo card_rule=)
   # a worktree workspace nested under its repo gets no rule: herdr draws its "└─" on row 0
   for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces | to_entries[]
     | select(.key == 0 or .value.worktree.is_linked_worktree != true) | .value.workspace_id'); do
@@ -465,13 +466,13 @@ codex-session)
   cfg="$HOME/.codex/config.toml"
   model=$(sed -n 's/^model *= *"\(.*\)"/\1/p' "$cfg" | head -1)
   effort=$(sed -n 's/^model_reasoning_effort *= *"\(.*\)"/\1/p' "$cfg" | head -1)
-  ctx=$(jq -r '.context.used_percent // 0 | floor' "$usage_state/codex-app-server.json" 2>/dev/null || echo 0)
   IFS='
 '
   # shellcheck disable=SC2046
   [ -n "$HERDR_PANE_ID" ] && facts "$(branch "${dir:-$PWD}")" "${model:-codex}" "$effort" ""
+  # no context: it is not known yet, and nothing reports it later. Clear the rows of a Claude that was here before.
   # shellcheck disable=SC2046
-  publish $(ctx_tokens "$ctx")
+  publish $(level_tokens ctx) "card_activity=" "card_bg=" "card_shell="
   ;;
 phone-setup)
   url=$(printf '%s' "$2" | sed -En 's#^(https://[^/]+/[A-Za-z0-9_-]+).*#\1#p')

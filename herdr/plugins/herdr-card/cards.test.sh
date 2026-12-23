@@ -12,7 +12,8 @@ input=$(jq -n '
    snapshot: {
      workspaces: [{workspace_id: "w1", label: "쇼핑몰 앱"}, {workspace_id: "w2", label: "블로그"}],
      tabs: [{workspace_id: "w1", tab_id: "t1", label: "1"}, {workspace_id: "w1", tab_id: "t2", label: "티켓 개발 회의록"},
-       {workspace_id: "w1", tab_id: "t3", label: "3"}, {workspace_id: "w2", tab_id: "t4", label: "1"}, {workspace_id: "w2", tab_id: "t6", label: "7⠀옛 제목"}],
+       {workspace_id: "w1", tab_id: "t3", label: "3"}, {workspace_id: "w2", tab_id: "t4", label: "1"}, {workspace_id: "w2", tab_id: "t6", label: "7⠀옛 제목"},
+       {workspace_id: "w2", tab_id: "t7", label: "3⠀떠난 세션"}],
      agents: [
        agent("p2"; "w1"; "t2"; "idle"; "3"; "장바구니 속도 개선"),
        agent("p1"; "w1"; "t1"; "working"; "2"; "결제 재시도 테스트"),
@@ -59,6 +60,7 @@ tab t1 1⠀결제 재시도 테…
 tab t3 3⠀문서
 tab t4 1⠀RSS 피드
 tab t6 2⠀사진 정리
+tab t7 3
 workspace w1 card_count=✓1 ◐1 ○1
 workspace w2 card_count=×1 ○1 ⚑1'
 got=$(draw "$input")
@@ -69,10 +71,13 @@ wide=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' 
   jq -L "$here" -Rr 'include "text"; select(cols > (if startswith("━") then 32 else 31 end))')
 if [ -z "$wide" ]; then echo "ok   no row is too wide"; else echo "FAIL too wide: $wide"; fail=1; fi
 
-# a card that already shows all of this is left alone, so a run without news calls herdr for nothing
-same=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjson in "$input" '
+# a card that already shows all of this is left alone, so a run without news calls herdr for nothing. Titles over
+# 80 characters and a question with a space where the first row ends are what herdr changes
+long=$(printf '%s' "$input" | jq '.facts.p4.ask = "$ abcdefghijklmnopqrstuvwxyz next words" | .snapshot.agents[0].terminal_title_stripped = "long title " * 10')
+same=$(printf '%s' "$long" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjson in "$long" '
+  def stored: .[0:80] | gsub("^ +| +$"; ""); # what herdr keeps of a value
   reduce (inputs | split("\t")) as $l ($in; if $l[0] == "tab" then (.snapshot.tabs[] | select(.tab_id == $l[1]).label) = $l[2] elif $l[0] == "workspace" then (.snapshot.workspaces[] | select(.workspace_id == $l[1]).tokens) = {card_count: $l[2][11:]} else reduce $l[2:][] as $t (.; ($t | index("=")) as $i
-    | (.snapshot.agents[] | select(.pane_id == $l[1])) |= if $t[:$i] == "display_agent" then .display_agent = $t[$i + 1:] else .tokens[$t[:$i]] = $t[$i + 1:] end) end)')
+    | (.snapshot.agents[] | select(.pane_id == $l[1])) |= if $t[:$i] == "display_agent" then .display_agent = ($t[$i + 1:] | stored) else .tokens[$t[:$i]] = ($t[$i + 1:] | stored) end) end)')
 got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq")
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 

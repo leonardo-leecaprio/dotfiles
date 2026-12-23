@@ -97,6 +97,9 @@ quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day
 # every session reports the numbers of its own last reply, so an idle one is behind, and a new one has none yet
 quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d'
 quota '{}' '5h 42% ↻2h11m !7d 93% ↻4d'
+# with no Claude session left to report, the number would stand still
+touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$T/.local/state/herdr-card/quota"; : > "$T/log"; CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage
+if grep -q 'card_quota=.*quota\|card_quota=5h' "$T/log"; then echo "FAIL old quota shown"; fail=1; else echo "ok   an old quota goes"; fi
 # a new window starts low
 quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10000))}}" '5h 3% ↻4h58m !7d 93% ↻4d'
 
@@ -135,15 +138,21 @@ if [ "$got" = 'u2 ' ]; then echo "ok   two tools at once"; else echo "FAIL two t
 # the end of a turn clears the question of the main agent, not the one of a subagent that still waits
 q="$T/.local/state/herdr-card/ask-p1"; hook ask '{"tool_name":"Read"}'; hook activity '{"hook_event_name":"Stop"}'; got=$(ls "$q" 2>/dev/null)
 hook ask '{"agent_id":"a1","tool_name":"Read"}'; hook activity '{"hook_event_name":"Stop"}'; got="$got|$(jq -r .ask "$q")"
-if [ "$got" = '|$ Read' ]; then echo "ok   questions at the end of a turn"; else echo "FAIL questions: $got"; fail=1; fi
+# the tool it asked about has run, so it is answered; another tool beside it has not answered anything
+hook ask '{"tool_name":"Bash","tool_input":{"command":"make"}}'; hook activity '{"tool_use_id":"x","tool_name":"Bash","tool_input":{"command":"ls"}}'; got="$got|$(jq -r .ask "$q")"
+hook activity '{"tool_use_id":"y","tool_name":"Bash","tool_input":{"command":"make"}}'; got="$got|$(ls "$q" 2>/dev/null)"
+hook ask '{"hook_event_name":"Elicitation","message":"Your name"}'; got="$got|$(jq -r .ask "$q")"
+if [ "$got" = '|$ Read|$ make||? Your name' ]; then echo "ok   questions, asked and answered"; else echo "FAIL questions: $got"; fail=1; fi
 # the row of a tool that died with another session does not come back
 hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_title='
 if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else echo "ok   a tool of another session is forgotten"; fi
 
-# Codex reports for its own card, but not when Claude runs codex exec in its pane
-mkdir -p "$T/.codex"; printf 'model = "gpt"\nmodel_reasoning_effort = "max"\n' > "$T/.codex/config.toml"; f="$T/.local/state/herdr-card/facts-p1"; before=$(cat "$f")
+# Codex reports for its own card, without the rows of a Claude that was there before, but not when Claude runs
+# codex exec in its pane
+mkdir -p "$T/.codex"; printf 'model = "gpt"\nmodel_reasoning_effort = "max"\n' > "$T/.codex/config.toml"; f="$T/.local/state/herdr-card/facts-p1"; before=$(cat "$f"); : > "$T/log"
 export CLAUDECODE=1; hook codex-session '{"cwd":"/r"}'; got=$([ "$(cat "$f")" = "$before" ] && echo kept); unset CLAUDECODE; hook codex-session '{"cwd":"/r"}'; got="$got $(jq -r .model "$f")"
-if [ "$got" = 'kept gpt' ]; then echo "ok   codex in its own pane and inside Claude"; else echo "FAIL codex: $got"; fail=1; fi
+got="$got $(grep -c 'card_ctx_n= .*card_activity= --token card_bg= --token card_shell=$' "$T/log")"
+if [ "$got" = 'kept gpt 1' ]; then echo "ok   codex in its own pane and inside Claude"; else echo "FAIL codex: $got"; fail=1; fi
 
 # herdr-agent-usage waits until the statusline closes its output, then kills its process group: the text must not
 # wait for a slow herdr, and the card must still come
@@ -178,7 +187,7 @@ if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; ec
 mkdir -p "$T/.claude"; echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"statusLine":{"type":"command","command":"old line"}}' > "$T/.claude/settings.json"
 j() { jq -r '[(.hooks | to_entries[] | .key + ":" + ([.value[].hooks[].command | if test("card.sh") then "card" else . end] | join("+"))), .model, (.statusLine.command | if test("card.sh") then "card" else . end)] | join(" ")' "$T/.claude/settings.json"; }
 sh "$here/card.sh" configure >/dev/null; sh "$here/card.sh" configure >/dev/null; got=$(j); sh "$here/card.sh" uninstall >/dev/null; got="$got / $(j)"
-want='Stop:echo mine+card PreToolUse:card PermissionRequest:card PostToolUse:card opus card / Stop:echo mine opus old line'
+want='Stop:echo mine+card PreToolUse:card PermissionRequest:card Elicitation:card PostToolUse:card opus card / Stop:echo mine opus old line'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # after a restart of herdr, an agent that is only there again has not finished anything
