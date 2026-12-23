@@ -5,7 +5,7 @@ EDR	edr-wt/block-notification-helper	claude	working	윈도우 알림 차단 헬�
 EDR	edr	claude	idle	매뉴얼 작성	main	Sonnet 5.6	medium	58	-	-	-
 TLR	tlr	codex	working	릴리스 노트 정리	main	gpt-5.5-codex	high	-	-	-	-
 TLR	tlr	claude	working	로그인 화면 리팩터링	refactor/login-screen	Opus 5.6	xhigh	82	≡ 2/4 폼 검증을 훅으로 옮기기	-	│ ◷ no output · 4m
-TLR	tlr	claude	done	CI 캐시 고치기	fix/ci-cache	Opus 5.6	high	93	-	-	-
+TLR	tlr	claude	done	CI 캐시 고치기	fix/ci-cache	Opus 5.6	high	93	-	캐시 키를 브랜치별로 나눌까요, 아니면 지금처럼 둘까요?	-
 notes	notes	claude	idle	주간 회고 메모	main	Haiku 5.5	-	12	-	-	-
 notes	notes	codex	blocked	회고 템플릿 다듬기	main	gpt-5.5-codex	medium	-	-	-	-
 notes	notes	shell	-	-	-	-	-	-	-	-	-

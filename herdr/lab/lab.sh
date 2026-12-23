@@ -101,7 +101,9 @@ $space=$ws"
     done) sleep 0.3; herdr pane report-agent --source lab --agent "$kind" --state idle "$pane" >/dev/null ;; esac
   jq -cn --arg pane "$pane" --arg branch "$(x "$branch")" --arg model "$(x "$model")" --arg effort "$(x "$effort")" --arg plan "$(x "$plan")" \
     '{$pane, $branch, $model, $effort, $plan}' > "$st/facts-$pane"
-  [ "$ask" = - ] || jq -cn --arg pane "$pane" --arg ask "$ask" '{$pane, $ask, by: [null, "Bash"], sub: false}' > "$st/ask-$pane"
+  # the question: what a blocked agent waits on, or the one a finished agent closed its turn with
+  case "$state:$ask" in *:-) ;; done:*) jq -cn --arg pane "$pane" --arg said "$ask" '{$pane, $said}' > "$st/said-$pane" ;;
+    *) jq -cn --arg pane "$pane" --arg ask "$ask" '{$pane, $ask, by: [null, "Bash"], sub: false}' > "$st/ask-$pane" ;; esac
   # a row as card.sh cuts it: "│ " and the text, its tail after the last " · " kept whole
   row() { x "$1" | jq -Rr -L "$here/../plugins/herdr-card" 'include "card-text"; ltrimstr("│ ") | split(" · ")
     | if length > 1 then (.[:-1] | join(" · ")) as $h | (" · " + .[-1]) as $t | $h | line($t) else join("") | line end'; }
