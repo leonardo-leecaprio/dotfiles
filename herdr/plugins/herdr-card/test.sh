@@ -3,7 +3,8 @@
 # threshold, the low-disk alert, and which worktrees count as in use
 here=$(cd "$(dirname "$0")" && pwd)
 export T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-export HOME="$T" PATH="$T:$PATH"
+# in a herdr pane this names the live server, and card.sh would write to it
+export HOME="$T" PATH="$T:$PATH" HERDR_SOCKET_PATH="$T/no.sock"
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$T/$1"; chmod +x "$T/$1"; }
 stub iostat 'printf "      cpu    load average\n us sy id   1m   5m   15m\n  0  0100  1.00 1.00 1.00\n%s  1.00 1.00 1.00\n" "$CPU"'
 # 1000 pages of 16384 bytes: 400 - 50 + 200 + 170 used = 72%
