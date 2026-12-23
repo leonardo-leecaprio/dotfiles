@@ -1,5 +1,6 @@
 #!/bin/sh
-# test.sh: card.sh usage against stubbed iostat, vm_stat, sysctl, df and herdr, at each colour threshold
+# test.sh: card.sh against stubbed iostat, vm_stat, sysctl, df, ps and herdr: the usage row at each colour
+# threshold, and which worktrees count as in use
 here=$(cd "$(dirname "$0")" && pwd)
 export T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export HOME="$T" PATH="$T:$PATH"
@@ -14,7 +15,16 @@ Pages stored in compressor:      999.
 Pages occupied by compressor:    170."'
 stub sysctl 'case "$2" in hw.memsize) echo 16384000 ;; *) echo "$PRESSURE" ;; esac'
 stub df 'printf "Filesystem 1G-blocks Used Available Capacity\n/dev/disk3s5 460 279 %s 64%%\n" "$DISK"'
-stub herdr 'if [ "$2" = list ]; then echo "{\"result\":{\"workspaces\":[{\"workspace_id\":\"w1\"},{\"workspace_id\":\"w2\"}],\"panes\":[]}}"; else echo "$*" >> "$T/log"; fi'
+# alert writes to /dev/<tty> of each herdr client; this one leads to a file here instead of a real terminal
+stub ps 'echo "..$T/tty herdr"'
+wt() { printf '{"is_linked_worktree":true,"path":"/r/%s","branch":"feat/%s"}' "$1" "$1"; }
+WTS="$(wt a),$(wt b),$(wt c)"; export WTS
+stub herdr 'case "$1 $2" in
+"workspace list") echo "{\"result\":{\"workspaces\":[{\"workspace_id\":\"w1\"},{\"workspace_id\":\"w2\"}]}}" ;;
+"pane list") echo "{\"result\":{\"panes\":[{\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"agent\":\"claude\",\"cwd\":\"/r\"},{\"pane_id\":\"p2\",\"workspace_id\":\"w1\",\"cwd\":\"/r\"}]}}" ;;
+"worktree list") echo "{\"result\":{\"source\":{\"repo_root\":\"/r\"},\"worktrees\":[$WTS]}}" ;;
+*) echo "$*" >> "$T/log" ;;
+esac'
 fail=0
 # check <iostat's us sy id> <pressure level> <free GB> <non-empty tokens the first workspace must get>
 check() {
@@ -30,4 +40,17 @@ check ' 76 24  0' 4 40 'card_cpu_mid=cpu 100% card_mem_crit=mem 72% card_disk_mi
 check '  4  4 92' 1 39 'card_cpu_n=cpu 8% card_mem_n=mem 72% card_disk_crit=39G free'
 # the other workspace gets the rule, and its usage tokens cleared in case it was first until now
 grep ' w2 .*--ttl-ms 30000 ' "$T/log" | grep -q ' card_cpu_n= .* card_disk_crit= --token card_rule=┄\{28\}$' || { echo "FAIL rule on w2: $(grep ' w2 ' "$T/log")"; fail=1; }
+
+# in use: the session moved to /r/a, its running subagent works in /r/b/src. Claude has left pane p2,
+# so the directory it last reported there, /r/c, no longer counts.
+: > "$T/log"; rm -f "$T/.local/state/herdr-card/worktrees.stamp"; mkdir -p "$T/s/subagents"
+printf '/r/c\n' > "$T/.local/state/herdr-card/wt-p2"
+echo '{"text":"Async agent launched successfully. (internal) agentId: ab12"}' > "$T/s.jsonl"
+echo '{"description":"x"}' > "$T/s/subagents/agent-ab12.meta.json"
+echo '{"cwd":"/r/b/src","message":"\"cwd\":\"/r/c\""}' > "$T/s/subagents/agent-ab12.jsonl"
+echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\":{\"current_dir\":\"/r/a\"}}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline
+i=0; until grep -q ' w1 .*card_wt_1=' "$T/log" || [ $i -ge 50 ]; do sleep .1; i=$((i + 1)); done
+got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | grep '^card_wt_.*=.' | paste -sd' ' -)
+want='card_wt_1=● feat/a card_wt_2=● feat/b card_wt_3=○ feat/c'
+if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 exit $fail

@@ -254,8 +254,10 @@ claude-statusline)
       printf '%s' "$alarm" > "$state/quota"
       # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
       act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" $((bg + shells)))
-      # the worktrees those subagents work in, read by the worktrees command
-      for id in $ids; do jq -r '.worktreePath // empty' "${transcript%.jsonl}/subagents/agent-$id.meta.json" 2>/dev/null; done > "$state/wt-$HERDR_PANE_ID"
+      # where the session and those subagents work now, read by the worktrees command; herdr's cwd for the
+      # pane stays where Claude was started
+      # shellcheck disable=SC2046
+      printf '%s\n' "$dir" $(for id in $ids; do tail -n 20 "${transcript%.jsonl}/subagents/agent-$id.jsonl" 2>/dev/null | grep -o '"cwd":"[^"]*"' | tail -1 | cut -d'"' -f4; done) > "$state/wt-$HERDR_PANE_ID"
       publish "card_icon=$(printf '\356\206\240')" "card_tab=${tab:+tab $tab}" "card_model=${model% (*}" "card_effort=$effort" "card_branch=$(branch "$dir")" $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_shell=$shrow" "card_todo=$todo"
       sh "$here/card.sh" group
       sh "$here/card.sh" worktrees --throttle
@@ -353,7 +355,7 @@ group)
   ;;
 worktrees)
   # every linked worktree of each workspace's repo as Spaces rows card_wt_1..10 (+ card_wt_more):
-  #   ● in use: a pane's cwd or a running subagent is inside it
+  #   ● in use: a pane's cwd, a Claude session or its running subagent is inside it
   #   ✓ merged: its branch has a commit of its own and is in the main checkout's HEAD or origin/HEAD
   #   ○ neither
   # and card_sync, the branch against its upstream as of the last fetch: "587 behind origin, 1 to push"
@@ -364,7 +366,7 @@ worktrees)
 '
   panes=$(herdr pane list 2>/dev/null)
   busy=$( { printf '%s' "$panes" | jq -r '.result.panes[] | .cwd, .foreground_cwd | values'
-    for p in $(printf '%s' "$panes" | jq -r '.result.panes[].pane_id'); do cat "$state/wt-$p" 2>/dev/null; done; } | sort -u)
+    for p in $(printf '%s' "$panes" | jq -r '.result.panes[] | select(.agent) | .pane_id'); do cat "$state/wt-$p" 2>/dev/null; done; } | sort -u)
   for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces[].workspace_id'); do
     list=$(herdr worktree list --workspace "$ws" 2>/dev/null)
     root=$(printf '%s' "$list" | jq -r '.result.source.repo_root // empty')

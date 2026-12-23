@@ -45,7 +45,7 @@ branch and every linked worktree of its repo:
 cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
   ● EDR · ▸2 ○1 · ▸11m
   main · 587 behind origin         GitHub's main has 587 commits this folder lacks; `22 to push` is the reverse
-  ● feat/windivert-sni             in use: a pane or a running subagent works in it
+  ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
   ○ feat/block-notification-hel…   not merged yet, or no commit of its own yet
   ✓ feat/signed-policy             its commits are in the main checkout's HEAD or origin/HEAD
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄       the next workspace
