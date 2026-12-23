@@ -25,14 +25,15 @@ input=$(jq -n '
 # the brand icon
 draw() {
   printf '%s' "$1" | jq -L "$here" -rf "$here/cards.jq" | while IFS= read -r l; do
-    case "$l" in tab* | workspace*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
+    case "$l" in view* | tab* | workspace*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
     printf '%s\n' "$l" | cut -f2
     for k in card_group card_title card_cmd card_cmd2 card_cmd3 card_cmd4 card_where card_model card_todo card_last; do
       printf '%s\n' "$l" | tr '\t' '\n' | sed -n "s/^$k=\(..*\)/  \1/p"
     done
   done | sed "s/$(printf '\356\206\240')/C/"
 }
-want='p2
+want='view ×1 ✓1 ◐1 ○2 ⚑1
+p2
   ⠀⠀○ 장바구니 속도 개선
   └ 티켓 개발…
 p1
@@ -81,7 +82,7 @@ same=$(printf '%s' "$long" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjs
   def stored: .[0:80] | gsub("^ +| +$"; ""); # what herdr keeps of a value
   reduce (inputs | split("\t")) as $l ($in; if $l[0] == "tab" then (.snapshot.tabs[] | select(.tab_id == $l[1]).label) = $l[2] elif $l[0] == "workspace" then (.snapshot.workspaces[] | select(.workspace_id == $l[1]).tokens) = {card_count: $l[2][11:]} else reduce $l[2:][] as $t (.; ($t | index("=")) as $i
     | (.snapshot.agents[] | select(.pane_id == $l[1])) |= if $t[:$i] == "display_agent" then .display_agent = ($t[$i + 1:] | stored) else .tokens[$t[:$i]] = ($t[$i + 1:] | stored) end) end)')
-got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq")
+got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq" | grep -v '^view')
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 
 # herdr's phone list shows only this name after the tab and the state. It calls an agent that finished while nobody
@@ -91,7 +92,7 @@ want='장바구니 속도 개선|결제 재시도 테스트|✓ 문서|$ git pus
 if [ "$got" = "$want" ]; then echo "ok   the names in the phone list"; else echo "FAIL phone list: $got"; fail=1; fi
 
 # when the agent stops, its open rows are cleared
-got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '|')
+got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -v '^view' | tr '\t' '|')
 want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=
 workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
@@ -102,7 +103,7 @@ if [ "$got" = 'card_pin=2|card_head=1|card_title=⠀⠀✓ 문서|card_last=└ 
 
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
-want='pane p2|pane p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
+want='view ×1 ✓1 ◐1 ○2 ⚑1|pane p2|pane p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
 if [ "$got" = "$want" ]; then echo "ok   an agent without a tab"; else echo "FAIL no tab: $got"; fail=1; fi
 
 # a question takes up to four rows, and breaks at a space where it can

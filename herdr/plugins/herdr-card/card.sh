@@ -369,11 +369,6 @@ todo-popup)
   stty raw -echo 2>/dev/null; dd bs=1 count=1 >/dev/null 2>&1; stty sane 2>/dev/null
   ;;
 cards)
-  # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
-  # so set a view that groups by workspace first, on every run. card_pin=0 puts agents that wait for an answer
-  # above all groups, card_head=0 pins a group's top card.
-  printf '%s\n' '{"id":"card:view","method":"agent.view.set","params":{"source":"user:card","label":"by space","sort":[{"field":{"token":"card_pin"},"order":"asc"},{"field":"workspace_order","order":"asc"},{"field":{"token":"card_head"},"order":"asc"},{"field":{"token":"rank"},"order":"asc"},{"field":"state_change_seq","order":"desc"}]}}' |
-    nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" >/dev/null 2>&1
   snapshot=$(herdr api snapshot 2>/dev/null) || exit 0
   set -f # a title may hold a "*"
   # shellcheck disable=SC2046
@@ -387,6 +382,15 @@ cards)
       IFS=' '
       kind=$1 id=$2; shift 2
       [ "$kind" = tab ] && { herdr tab rename "$id" "$1" >/dev/null 2>&1; continue; }
+      # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
+      # so set a view that groups by workspace first, on every run. card_pin puts agents that wait for an answer,
+      # then finished ones, above the workspaces; card_head=0 pins a group's top card. Its label is the totals.
+      [ "$kind" = view ] && {
+        jq -cn --arg label "$id" '{id: "card:view", method: "agent.view.set", params: {source: "user:card", $label, sort: [{field: {token: "card_pin"}, order: "asc"},
+          {field: "workspace_order", order: "asc"}, {field: {token: "card_head"}, order: "asc"}, {field: {token: "rank"}, order: "asc"}, {field: "state_change_seq", order: "desc"}]}}' |
+          nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" >/dev/null 2>&1
+        continue
+      }
       n=$#
       while [ "$n" -gt 0 ]; do
         case "$1" in display_agent=*) set -- "$@" --display-agent "${1#*=}" ;; *) set -- "$@" --token "$1" ;; esac

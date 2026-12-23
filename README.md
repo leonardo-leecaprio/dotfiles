@@ -36,7 +36,8 @@ An agent that waits for an answer moves to the top of the panel, under `━━ n
 A finished agent nobody has looked at yet comes next, under `── finished ──`, until you open it or settle it
 (`prefix+m`). Inside a workspace the most urgent card comes first (working, then idle), as herdr-agent-inbox ranks them.
 That plugin sorts across workspaces, so `card.sh cards` sets a view that groups by workspace first, on every
-refresh.
+refresh. Its label, at the right of the `agents` head, counts all agents in the marks of the cards (`×2 ✓1 ◐4 ○2`):
+a total larger than the cards in sight means some are further down.
 
 A tab that has only its number gets the session title after it, `3 매뉴얼 작성`, because herdr's alerts and tab bar
 know an agent by its tab. A name typed by hand stays. On a phone-sized terminal herdr draws its own list instead

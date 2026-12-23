@@ -1,15 +1,20 @@
 # cards.jq: everything on screen that depends on more than one session: each card's place, state and folding,
 # the agents per state of a workspace, the names of the tabs. card.sh cards carries out what this prints.
 #   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask}}}
-#   out  pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
+#   out  view TAB <label>                                   the totals for the head of the Agents panel, every run
+#        pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
 #        workspace TAB <workspace id> TAB card_count=<agents per state>
 #        tab TAB <tab id> TAB <name>
 include "card-text";
 
 {working: "◐", blocked: "×", done: "✓"} as $icon
+# the agents per state in the marks of the cards, the most urgent first; ● and ⚑ are an idle agent marked unread or
+# settled by hand
+| def marks: (map($icon[.agent_status] // .tokens.flag // "○") | group_by(.) | map({(.[0]): length}) | add // {}) as $n
+    | [("×", "✓", "●", "◐", "○", "⚑") | select($n[.]) | . + ($n[.] | tostring)] | join(" ");
 # U+2800 looks like a space, and herdr does not trim it. In a tab name it also marks the names given here: one the
 # user typed has none and stays.
-| "⠀" as $blank
+"⠀" as $blank
 | . as $in
 | ($in.snapshot.workspaces | map(.workspace_id)) as $order
 | ($in.snapshot.workspaces | INDEX(.workspace_id)) as $spaces
@@ -21,7 +26,9 @@ include "card-text";
 | (group_by(if .pin == "2" then .workspace_id else .pin end)
     # the top card of a group is the most urgent one, as herdr-agent-inbox ranks them; it carries the group's name
     | map(min_by([(.workspace_id as $w | if .pin == "2" then 0 else $order | index($w) end), .tokens.rank // "9"]).pane_id)) as $heads
-| (.[]
+# a total above cards that do not all fit says that some are below
+| ["view", ($in.snapshot.agents | marks | if . == "" then "by space" else . end)],
+  (.[]
     | . as $a
     | ($heads | index($a.pane_id) != null) as $head
     | ($in.facts[.pane_id] // {}) as $fact
@@ -66,10 +73,8 @@ include "card-text";
     | "\(.place)" + ($agents[.tab_id] // [] | if length == 1 then $blank + (.[0] | .terminal_title_stripped // .agent | fit(16)) else "" end)
     | select(. != $tab.label)
     | ["tab", $tab.tab_id, .]),
-  # the same marks as on the cards, the most urgent first; ● and ⚑ are an idle agent marked unread or settled by hand
   ($in.snapshot.workspaces[] | . as $w
-    | ([$in.snapshot.agents[] | select(.workspace_id == $w.workspace_id) | $icon[.agent_status] // .tokens.flag // "○"] | group_by(.) | map({(.[0]): length}) | add // {}) as $n
-    | [("×", "✓", "●", "◐", "○", "⚑") | select($n[.]) | . + ($n[.] | tostring)] | join(" ")
+    | [$in.snapshot.agents[] | select(.workspace_id == $w.workspace_id)] | marks
     | select(. != ($w.tokens.card_count // ""))
     | ["workspace", $w.workspace_id, "card_count=" + .])
 | map(gsub("[\t\r\n]"; " ")) | join("\t")
