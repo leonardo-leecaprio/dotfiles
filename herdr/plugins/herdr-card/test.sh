@@ -88,4 +88,37 @@ quota() {
 in2h=$(( $(date +%s) + 7890 )); in4d=$(( $(date +%s) + 385230 ))
 quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" 'quota 7d 38% ↻4d11h'
 quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m · !7d 93% ↻4d11h'
+
+# the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret
+secret=0123456789abcdef0123456789abcdef
+stub sleep '/bin/sleep .05'
+stub stat 'echo "$INPUT"'
+stub herdr 'echo "{\"result\":{\"agent\":{\"state_change_seq\":$(cat "$HOME/seq"),\"terminal_title_stripped\":\"PII 성능\"}}}"'
+stub curl 'for a; do case "$a" in ciphertext=*) c=${a#*=} ;; iv=*) iv=${a#*=} ;; https:*) u=$a ;; esac; done
+hex() { printf %s "$1" | xxd -p -c 64; }
+echo "$u $(echo "$c" | openssl enc -d -aes-256-cbc -K "$(hex '$secret')" -iv "$(hex "$iv")" -base64 -A | jq -r "[.title, .body] | join(\"|\")")" >> "$HOME/sent"'
+url=https://bark.example/KEY
+# phone <name> <seconds since the last key press> <want> <event> ... : each case in its own home, all at once;
+# "unpaired" leaves the phone out, "moved" stands for a change of state meanwhile
+phone() {
+  (
+    name=$1 INPUT=$(( $(date +%s) - $2 )) want=$3 HOME="$T/phone-$1"; export INPUT HOME; shift 3
+    mkdir -p "$HOME/.config/herdr"; : > "$HOME/sent"; echo 7 > "$HOME/seq"
+    printf '%s\n%s\n' "$url" "$secret" > "$HOME/.config/herdr/phone"
+    for e; do case "$e" in unpaired) rm "$HOME/.config/herdr/phone" ;; moved) echo 8 > "$HOME/seq" ;;
+      *) HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$e\"}}" sh "$here/card.sh" phone ;; esac; done
+    # an expected alert may take a while on a busy Mac; then, or when none is expected, time for a wrong one
+    i=0; while [ -n "$want" ] && [ ! -s "$HOME/sent" ] && [ $i -lt 100 ]; do /bin/sleep .1; i=$((i + 1)); done; /bin/sleep 2
+    got=$(paste -sd';' - < "$HOME/sent")
+    if [ "$got" = "$want" ]; then echo "ok   phone, $name: ${got:-nothing}"; else echo "FAIL phone, $name, want: $want, got: $got"; fi
+  ) >> "$T/phone.out" &
+}
+phone 'not set up' 3600 '' unpaired working done
+phone 'away' 3600 "$url PII 성능|끝났습니다" working done done idle
+phone 'away, asked' 3600 "$url PII 성능|답을 기다립니다" working blocked
+phone 'a key pressed since' -5 '' working done
+phone 'at the terminal a minute ago' 60 '' working done
+phone 'working again' 3600 '' working done moved
+phone 'opened, never worked' 3600 '' idle
+wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 7 ] || fail=1
 exit $fail

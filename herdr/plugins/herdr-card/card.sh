@@ -12,6 +12,8 @@
 #   card.sh worktrees [--throttle]   every worktree of each workspace, and how far its branch is from origin, for the Spaces panel (statusline, plugin events, usage)
 #   card.sh usage                    this Mac's CPU, memory and free disk on top of the Spaces panel (config.toml, every 10 s)
 #   card.sh codex-session            Codex SessionStart hook
+#   card.sh phone-setup <Bark URL>   pair the iPhone: store its key, send a first alert
+#   card.sh phone                    alert the phone when an agent stops while nobody is at a terminal (plugin event)
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
 here=$(cd "$(dirname "$0")" && pwd)
 state="$HOME/.local/state/herdr-card"
@@ -161,6 +163,23 @@ plan() {
     | (map(.status) | index("in_progress")) as $c
     | (if $c then "☰ \($c + 1)/\(length)" else "☰ \(map(select(.status == "completed")) | length)/\(length) done" end),
       (.[] | ({completed: "✔", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
+}
+
+# push <title> <body>: an alert on the iPhone, through the Bark app. Encrypted here with the secret typed
+# into the app, so neither Bark's server nor Apple can read it. $phone holds the app's URL and the secret.
+phone="$HOME/.config/herdr/phone"
+push() {
+  { read -r url; read -r secret; } < "$phone" || return 1
+  iv=$(openssl rand -hex 8)
+  text=$(jq -cn --arg t "$1" --arg b "$2" '{title: $t, body: $b, group: "herdr"}' |
+    openssl enc -aes-256-cbc -K "$(printf %s "$secret" | xxd -p -c 64)" -iv "$(printf %s "$iv" | xxd -p -c 64)" -base64 -A) || return 1
+  curl -fsS -m 10 --data-urlencode "ciphertext=$text" --data-urlencode "iv=$iv" "$url" >/dev/null
+}
+
+# last_input -> when a key was last pressed in any terminal attached to herdr, over SSH too; 0 with none
+last_input() {
+  for t in $(ps -axo tty=,command= | awk '$1 != "??" && $2 ~ /(^|\/)herdr$/ { print $1 }'); do stat -f %a "/dev/$t"; done 2>/dev/null |
+    sort -n | awk '{ n = $1 } END { print n + 0 }'
 }
 
 # resets_in <epoch> -> 2h11m | 4d3h
@@ -398,6 +417,43 @@ codex-session)
 '
   # shellcheck disable=SC2046
   publish "card_icon=$(printf '\356\206\241')" "card_model=${model:-codex}" "card_effort=$effort" "card_branch=$(branch "${dir:-$PWD}")" $(ctx_tokens "$ctx")
+  ;;
+phone-setup)
+  url=$(printf '%s' "$2" | sed -En 's#^(https://[^/]+/[A-Za-z0-9_-]+).*#\1#p')
+  [ -n "$url" ] || { echo "usage: card.sh phone-setup https://api.day.app/<key>   (the address the Bark app shows)"; exit 1; }
+  (umask 077; printf '%s\n%s\n' "$url" "$(openssl rand -hex 16)" > "$phone")
+  printf '\n  Bark 앱의 Push Encryption 설정에 아래처럼 넣어 주세요.\n\n  Algorithm  AES256\n  Mode       CBC\n  Padding    pkcs7\n  Key        %s\n  IV         0000000000000000\n\n  저장한 뒤 Enter를 누르면 시험 알림을 보냅니다. ' "$(sed -n 2p "$phone")"
+  read -r _
+  push herdr "휴대폰이 연결됐습니다" && echo "  보냈습니다. 휴대폰을 확인해 주세요."
+  ;;
+phone)
+  [ -f "$phone" ] || exit 0
+  pane=$(printf '%s' "$HERDR_PLUGIN_EVENT_JSON" | jq -r .data.pane_id)
+  worked="$state/worked-$pane"
+  # one alert per stretch of work: only the first stop after "working" gets to remove the marker. herdr
+  # sends this event for mere title changes too, and "idle" again once somebody looks at a "done" pane.
+  case "$(printf '%s' "$HERDR_PLUGIN_EVENT_JSON" | jq -r .data.agent_status)" in
+    working) : > "$worked"; exit 0 ;;
+    idle | done) text="끝났습니다" ;;
+    blocked) text="답을 기다립니다" ;;
+    *) exit 0 ;;
+  esac
+  rm "$worked" 2>/dev/null || exit 0
+  stopped=$(date +%s)
+  seq=$(herdr agent get "$pane" 2>/dev/null | jq -r .result.agent.state_change_seq)
+  # in the background: herdr runs at most 32 plugin commands at once, and this waits until the terminals
+  # have been untouched for 3 minutes. Input after the stop means somebody is there and herdr's own alert
+  # did the job; an agent that moved on needs no alert.
+  (
+    while sleep 10; do
+      agent=$(herdr agent get "$pane" 2>/dev/null)
+      [ "$(printf '%s' "$agent" | jq -r .result.agent.state_change_seq)" = "$seq" ] || exit 0
+      last=$(last_input)
+      [ "$last" -gt "$stopped" ] && exit 0
+      [ $(( $(date +%s) - last )) -ge 180 ] && break
+    done
+    push "$(printf '%s' "$agent" | jq -r '.result.agent.terminal_title_stripped // "herdr"')" "$text"
+  ) >/dev/null 2>&1 &
   ;;
 configure)
   s="$HOME/.claude/settings.json"; x="$HOME/.codex/hooks.json"

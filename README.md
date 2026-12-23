@@ -34,6 +34,13 @@ gives one alert. herdr writes OSC 9, which Ghostty shows on every attached termi
 hides it while its window is focused. `card.sh` sends only `Disk low`, through `herdr notification show`.
 `~/.claude/stop-notify.sh`, `input-notify.sh` and the chime stay silent inside herdr.
 
+The iPhone gets an alert too, but only when nobody is at a terminal: `card.sh phone` runs on every herdr state
+change, waits until all attached terminals have been untouched for 3 minutes, and sends one alert per stretch
+of work, with the session title. It goes through the [Bark](https://github.com/Finb/Bark) app, encrypted here
+(AES-256), so Bark's server and Apple cannot read it. It is off until the phone is paired: install Bark, then run
+`sh ~/.config/herdr/card/card.sh phone-setup <the address Bark shows>` and type the key it prints into Bark.
+Delete `~/.config/herdr/phone` to stop.
+
 The activity row never calls a session stalled, since a long build or test is normal. It names the tool the main agent
 runs (its subagents' tools are left out), or, with no tool running, how long the transcript has
 been silent for 3m+, which can be long thinking or a hung API call.

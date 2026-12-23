@@ -33,6 +33,11 @@ command = ["sh", "card.sh", "worktrees", "--throttle"]
 on = "pane.agent_status_changed"
 command = ["sh", "card.sh", "group"]
 
+# an iPhone alert when an agent stops while nobody is at a terminal; off until card.sh phone-setup
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "card.sh", "phone"]
+
 # prefix+t (card.sh todo-open): the focused agent's todo list, split under it
 [[panes]]
 id = "todo"
