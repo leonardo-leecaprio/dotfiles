@@ -8,8 +8,8 @@
 #   card.sh tool | ask | activity    Claude PreToolUse / PermissionRequest+Elicitation / PostToolUse+Stop+Interrupt hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events, usage)
-#   card.sh worktrees [--throttle]   every worktree of each workspace, and how far its branch is from origin, for the Spaces panel (statusline, plugin events, usage)
-#   card.sh usage                    this Mac's CPU, memory and free disk on top of the Spaces panel (config.toml, every 10 s)
+#   card.sh worktrees [--throttle]   the worktrees in use of each workspace, and a count of the rest, for the Spaces panel (statusline, plugin events, usage)
+#   card.sh usage                    this Mac's CPU, memory and free disk, and the quota, as the line the tab bar shows (config.toml, every 10 s)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh phone-setup <Bark URL>   pair the iPhone: store its key, send a first alert
 #   card.sh started                  herdr's server started (plugin startup)
@@ -458,10 +458,9 @@ worktrees)
   done
   ;;
 usage)
-  # row 0 of the Spaces panel: this Mac's usage on the first workspace, with the account's quota below it, and a
-  # light rule on the others. The quota is as new as the last Claude session that reported. herdr
-  # indents every row but a space's first, so without the rule the names would not line up.
-  # The tokens expire after 30 s, so numbers from a stopped updater disappear instead of going stale.
+  # this Mac's usage and the account's quota as one line in $state/stats, which the tab bar shows (config.toml).
+  # The tab bar draws no colour, so "!" marks a warning and "!!" a danger. The quota is as new as the last Claude
+  # session that reported.
   # iostat's columns are 3 wide and touch at 100 ("  0  0100"), so cut idle by position
   cpu=$((100 - $(iostat -n0 -w 2 -c 2 | tail -1 | cut -c7-9)))
   # used as Activity Monitor counts it: app memory + wired + compressed
@@ -476,17 +475,9 @@ usage)
   # one alert on the way down; back at 60 it is armed again, so free space hovering at 40 stays quiet
   if [ $disk_lv = n ]; then rm -f "$state/disk-low"
   elif [ $disk_lv = crit ] && [ ! -f "$state/disk-low" ]; then : > "$state/disk-low"; herdr notification show "Disk low" --body "${disk}G free" >/dev/null 2>&1; fi
-  IFS='
-'
-  row=$(level_tokens cpu $cpu_lv "cpu $cpu%"; level_tokens mem $mem_lv "mem $mem%"; level_tokens disk $disk_lv "${disk}G free"; echo "card_quota=$(find "$state/quota" -mmin -5 -exec cat {} + 2>/dev/null)"; echo card_rule=)
-  # a worktree workspace nested under its repo gets no rule: herdr draws its "└─" on row 0
-  for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces | to_entries[]
-    | select(.key == 0 or .value.worktree.is_linked_worktree != true) | .value.workspace_id'); do
-    set --
-    for t in $row; do set -- "$@" --token "$t"; done
-    herdr workspace report-metadata "$ws" --source user:card --ttl-ms 30000 "$@" >/dev/null 2>&1
-    row=$(level_tokens cpu; level_tokens mem; level_tokens disk; echo card_quota=; echo "card_rule=┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
-  done
+  mark() { case $1 in mid) printf '!' ;; crit) printf '!!' ;; esac; }
+  quota=$(find "$state/quota" -mmin -5 -exec cat {} + 2>/dev/null)
+  echo "cpu $cpu%$(mark $cpu_lv) · mem $mem%$(mark $mem_lv) · ${disk}G free$(mark $disk_lv)${quota:+ · $quota}" | put "$state/stats"
   # with every agent idle nothing else refreshes the branch and worktree rows, or the mark of a finished agent
   # that somebody has looked at
   sh "$here/card.sh" worktrees --throttle

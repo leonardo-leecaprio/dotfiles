@@ -31,20 +31,20 @@ esac'
 fail=0
 # running: the statusline's background part is still at work
 running() { [ -e "$T/.local/state/herdr-card/busy-p1" ]; }
-# check <iostat's us sy id> <pressure level> <free GB> <non-empty tokens the first workspace must get>
+# check <iostat's us sy id> <pressure level> <free GB> <the line the tab bar shows>
 check() {
   : > "$T/log"
   CPU=$1 PRESSURE=$2 DISK=$3 sh "$here/card.sh" usage
-  got=$(grep ' w1 .*--ttl-ms 30000 ' "$T/log" | sed 's/ --token /\n/g' | grep '=.' | paste -sd' ' -)
+  got=$(cat "$T/.local/state/herdr-card/stats")
   if [ "$got" = "$4" ]; then echo "ok   $got"; else echo "FAIL want: $4"; echo "      got: $got"; fail=1; fi
 }
-check '  0  0100' 1 157 'card_cpu_n=cpu 0% card_mem_n=mem 72% card_disk_n=157G free'
-check ' 80  9 11' 1 60 'card_cpu_n=cpu 89% card_mem_n=mem 72% card_disk_n=60G free'
-check ' 80 10 10' 2 59 'card_cpu_mid=cpu 90% card_mem_mid=mem 72% card_disk_mid=59G free'
-check ' 76 24  0' 4 40 'card_cpu_mid=cpu 100% card_mem_crit=mem 72% card_disk_mid=40G free'
-check '  4  4 92' 1 39 'card_cpu_n=cpu 8% card_mem_n=mem 72% card_disk_crit=39G free'
-# the other workspace gets the rule, and its usage tokens cleared in case it was first until now
-grep ' w2 .*--ttl-ms 30000 ' "$T/log" | grep -q ' card_cpu_n= .* card_disk_crit= --token card_quota= --token card_rule=┄\{31\}$' || { echo "FAIL rule on w2: $(grep ' w2 ' "$T/log")"; fail=1; }
+check '  0  0100' 1 157 'cpu 0% · mem 72% · 157G free'
+check ' 80  9 11' 1 60 'cpu 89% · mem 72% · 60G free'
+check ' 80 10 10' 2 59 'cpu 90%! · mem 72%! · 59G free!'
+check ' 76 24  0' 4 40 'cpu 100%! · mem 72%!! · 40G free!'
+check '  4  4 92' 1 39 'cpu 8% · mem 72% · 39G free!!'
+# no workspace carries it any more
+grep -q 'card_cpu\|card_rule' "$T/log" && { echo "FAIL usage still on a workspace: $(grep card_cpu "$T/log")"; fail=1; }
 
 # one alert on the way down, none while it hovers, armed again at 60 (the checks above end at 39: start afresh)
 rm -f "$T/.local/state/herdr-card/disk-low"; got=""
@@ -86,11 +86,11 @@ echo "{\"hook_event_name\":\"Stop\",\"transcript_path\":\"$T/s.jsonl\"}" | HERDR
 got="$(grep '^notification' "$T/all" "$T/log")$(tr -d '\033\007' < "$T/tty")"
 if [ -z "$got" ]; then echo "ok   no alert for a finished subagent, todo list or turn"; else echo "FAIL alerts: $got"; fail=1; fi
 
-# the quota of each window the account reports, "!" from 90%, under the usage row of the first workspace only
+# the quota of each window the account reports, "!" from 90%, at the end of the usage line
 quota() {
   : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"rate_limits\":$1}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_title='
-  CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage; got=$(sed -n 's/.* w[12] .*--token card_quota=\(.*\) --token card_rule.*/\1/p' "$T/log" | paste -sd'|' -)
-  if [ "$got" = "$2|" ]; then echo "ok   $got"; else echo "FAIL want: $2|"; echo "      got: $got"; fail=1; fi
+  CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage; got=$(sed -n 's/^cpu 8% · mem 72% · 99G free · //p' "$T/.local/state/herdr-card/stats")
+  if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
 }
 in2h=$(( $(date +%s) + 7915 )); in4d=$(( $(date +%s) + 386400 ))
 quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" 'quota 7d 38% ↻4d11h'

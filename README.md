@@ -81,31 +81,38 @@ Delete `~/.config/herdr/phone` to stop.
 
 ### Spaces panel
 
-The panel shows this Mac's load on top, then the agents per state of each workspace, with the marks of the cards
-(`×1 ✓1 ◐2 ○2`; `●` and `⚑` are agents marked unread or settled by hand) and its branch on one row, then the linked
-worktrees of its repo that are in use, by name. The others are counted, or named when only one is left. A worktree
-open as a workspace of its own shows under its repo's workspace instead:
+The panel shows each workspace with the agents per state, in the marks of the cards (`×1 ✓1 ◐2 ○2`; `●` and `⚑`
+are agents marked unread or settled by hand), and its branch on one row. Under it come the linked worktrees of its
+repo that are in use, by name. The others are counted, or named when only one is left. A worktree open as a
+workspace of its own shows under its repo's workspace instead:
 
 ```
-cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
-  quota 7d 38% ↻4d11h              the account's Claude quota used, and when it resets; red with a `!` from 90%; gone when no Claude
-                                   session has reported for 5 minutes
-  ◐ EDR · ◐2 ○1 · main ↑22 ↓587    its branch: 22 commits to push, and 587 on GitHub's main that this folder lacks
+◐ EDR · ◐2 ○1 · main ↑22 ↓587      its branch: 22 commits to push, and 587 on GitHub's main that this folder lacks
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
   +8 more · ✓2                     the other worktrees; 2 are merged, their commits in the main checkout's HEAD or
                                    origin/HEAD. A lone one shows by name: ✓ merged, ○ not merged or no commit yet
-┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄    the next workspace
-  ◐ TLR · ◐3
+◐ TLR · ◐3 · main
 ```
 
-CPU turns brown at 90%. Memory turns brown or red when macOS reports memory pressure, whatever the
-percentage, because macOS fills memory on purpose. Free disk turns brown under 60 GB and red under
-40 GB; a `Disk low: 39G free` notification then shows once, and not again until 60 GB are free.
+The `↑` and `↓` counts are herdr's own and are as of the last `git fetch`. A checkout nobody pulls, because the work
+happens in worktrees, stays behind; that is harmless.
 
-herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config.toml` that prints
-nothing; if it stops, the row disappears within 30 s. The `↑` and `↓` counts are herdr's own and are as of the last
-`git fetch`. A checkout nobody pulls, because the work happens in worktrees, stays behind; that is
-harmless.
+This Mac's load and the account's Claude quota are at the right of the tab bar:
+
+```
+cpu 78% · mem 72% · 158G free · quota 7d 38% ↻4d11h      CPU · memory used, as Activity Monitor counts it · free disk ·
+                                                         the quota used, and when it resets
+```
+
+The tab bar shows no colour, so a `!` marks a warning and `!!` a danger. CPU gets `!` at 90%. Memory gets `!` or `!!`
+when macOS reports memory pressure, whatever the percentage, because macOS fills memory on purpose. Free disk gets `!`
+under 60 GB and `!!` under 40 GB; a `Disk low: 39G free` notification then shows once, and not again until 60 GB are
+free. A quota window gets a `!` in front from 90%. The quota is gone when no Claude session has reported for
+5 minutes.
+
+herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config.toml` that prints nothing; it
+refreshes the cards and Spaces and writes the line, which a second entry shows. A line older than a minute is left
+out, so a stopped updater shows nothing rather than old numbers.
 
 ### Plugins
 

@@ -31,9 +31,14 @@ peach = "#8c3a12"
 [ui]
 sidebar_width = 36 # herdr-card: card-text.jq cuts its rows to this
 agent_panel_sort = "spaces"
-# herdr-card: not a tab bar entry. It prints nothing, so none shows; herdr only runs it every 10 s to
-# refresh the Spaces panel, one run at a time.
-tab_bar_right = [{ type = "command", command = "sh ~/.config/herdr/card/card.sh usage", interval_seconds = 10, timeout_seconds = 8 }, { type = "zoom" }, { type = "datetime", format = "%m/%d %H:%M" }]
+# herdr-card: the first entry prints nothing, so none shows; herdr only runs it every 10 s, one run at a time, to
+# refresh the cards and Spaces and write this Mac's usage and the quota, which the second entry shows. It is too
+# slow for the tab bar's timeout itself. A line a minute old is left out rather than shown stale.
+tab_bar_right = [
+  { type = "command", command = "sh ~/.config/herdr/card/card.sh usage", interval_seconds = 10, timeout_seconds = 8 },
+  { type = "command", command = "find ~/.local/state/herdr-card/stats -mmin -1 -exec cat {} +", interval_seconds = 10, timeout_seconds = 2 },
+  { type = "zoom" }, { type = "datetime", format = "%m/%d %H:%M" },
+]
 tab_bar_right_separator = " · "
 status_indicators = "symbols"
 pane_scrollbars = false
@@ -130,9 +135,6 @@ description = "open agent inbox popup"
 
 [ui.sidebar.spaces]
 rows = [
-  # herdr-card: this Mac's usage and the account's quota on the first workspace, a light rule on the others
-  [{ token = "$card_rule", fg = "#c9bca3" }, { token = "$card_cpu_n", fg = "#5d5445" }, { token = "$card_cpu_mid", fg = "#7f4410" }, { token = "$card_mem_n", fg = "#5d5445" }, { token = "$card_mem_mid", fg = "#7f4410" }, { token = "$card_mem_crit", fg = "#a8233f", bold = true }, { token = "$card_disk_n", fg = "#5d5445" }, { token = "$card_disk_mid", fg = "#7f4410" }, { token = "$card_disk_crit", fg = "#a8233f", bold = true }],
-  [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }],
   # the branch and herdr's own ahead and behind counts on the name's row, in one quiet colour: a checkout that stays
   # behind is harmless. A long row loses its end, the ↓ count, first
   ["state_icon", "workspace", "$card_count", "branch", { token = "git_status", fg = "#5d5445" }],
