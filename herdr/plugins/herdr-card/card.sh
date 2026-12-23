@@ -16,6 +16,7 @@
 #   card.sh started                  herdr's server started (plugin startup)
 #   card.sh changed                  an agent's state changed: phone, cards, worktrees (plugin event)
 #   card.sh phone                    alert the phone when an agent stops while nobody is at a terminal
+#   card.sh alert                    a line in $state/alerts when an agent stops or waits, for remote-fonts.sh's mini
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
 here=$(cd "$(dirname "$0")" && pwd)
 state="$HOME/.local/state/herdr-card"
@@ -237,6 +238,15 @@ resets_in() {
   if [ "$d" -ge 86400 ]; then echo "$((d / 86400))d$((d % 86400 / 3600))h"; else echo "$((d / 3600))h$((d % 3600 / 60))m"; fi
 }
 
+# say <agent json> <pane> <glue> -> the words of an alert: what the agent waits for, or that it has finished
+say() {
+  case "$(printf '%s' "$1" | jq -r '.result.agent | .agent_status + " " + .agent')" in
+    "blocked claude") echo "답을 기다립니다$(jq -r --arg glue "$3" '$glue + .ask' "$state/ask-$2" 2>/dev/null)" ;;
+    blocked*) echo "답을 기다립니다" ;;
+    *) echo "끝났습니다" ;;
+  esac
+}
+
 # hooks <file> <event> <arg> ... : the card hook entries configure adds
 CARD_CMD="sh $here/card.sh"
 claude_hooks='PreToolUse:tool|PermissionRequest:ask|Elicitation:ask|PostToolUse:activity|Stop:activity|Interrupt:activity'
@@ -425,7 +435,7 @@ cards)
   ;;
 started)
   # herdr's server started: nothing that is there again has just finished (see phone)
-  rm -f "$state"/worked-*
+  rm -f "$state"/worked-* "$state"/alerted-*
   sh "$here/card.sh" cards; sh "$here/card.sh" worktrees
   spin_up
   ;;
@@ -453,7 +463,7 @@ changed)
   [ -n "$p" ] && [ -f "$state/ask-$p" ] && [ $(( $(date +%s) - $(stat -f %m "$state/ask-$p") )) -ge 10 ] && rm -f "$state/ask-$p"
   # one command per event: herdr runs 32 plugin commands at once and drops the rest. The phone first, because it
   # has to see every state.
-  sh "$here/card.sh" phone; sh "$here/card.sh" cards; sh "$here/card.sh" worktrees --throttle
+  sh "$here/card.sh" phone; sh "$here/card.sh" alert; sh "$here/card.sh" cards; sh "$here/card.sh" worktrees --throttle
   # herdr-agent-inbox ranks the agent anew 0.4 s after the change, and the group heads follow its rank
   (sleep 1; sh "$here/card.sh" cards) >/dev/null 2>&1 &
   ;;
@@ -578,12 +588,34 @@ phone)
       [ $(( $(date +%s) - last )) -ge 180 ] && break
     done
     # what it is by now, not what the event said
-    case "$(printf '%s' "$agent" | jq -r '.result.agent | .agent_status + " " + .agent')" in
-      "blocked claude") text="답을 기다립니다$(jq -r '"\n" + .ask' "$state/ask-$pane" 2>/dev/null)" ;;
-      blocked*) text="답을 기다립니다" ;;
-      *) text="끝났습니다" ;;
-    esac
+    text=$(say "$agent" "$pane" "
+")
     push "$(printf '%s' "$agent" | jq -r '.result.agent.terminal_title_stripped // "herdr"')" "$text" "$pane-$seq" || date '+%F %T no alert sent' >> "$state/phone-failed"
+  ) >/dev/null 2>&1 &
+  ;;
+alert)
+  # a line "<pane> TAB <title> TAB <words>" in $state/alerts, which a computer attached over ssh follows (remote-fonts.sh's
+  # mini) to show a notification that opens the agent when clicked: when an agent stops or waits after working, if
+  # a second later it still does and its pane is not the one in focus, as herdr decides for its own toast
+  pane=$(printf '%s' "$HERDR_PLUGIN_EVENT_JSON" | jq -r .data.pane_id)
+  m="$state/alerted-$pane"
+  case "$(printf '%s' "$HERDR_PLUGIN_EVENT_JSON" | jq -r .data.agent_status)" in
+    working) : > "$m"; exit 0 ;;
+    idle | done | blocked) ;;
+    *) exit 0 ;;
+  esac
+  rm "$m" 2>/dev/null || exit 0
+  (
+    sleep 1
+    agent=$(herdr agent get "$pane" 2>/dev/null)
+    case "$(printf '%s' "$agent" | jq -r '.result.agent | "\(.agent_status) \(.focused)"')" in
+      working*) : > "$m"; exit 0 ;;
+      *" true" | "" | "null null") exit 0 ;;
+    esac
+    printf '%s' "$agent" | jq -r --arg words "$(say "$agent" "$pane" " · ")" '.result.agent
+      | [.pane_id, (.terminal_title_stripped // "herdr"), $words] | map(gsub("[\t\r\n]"; " ")) | join("\t")' >> "$state/alerts"
+    # a follower reads only what comes after it started, so the file need not grow
+    [ "$(wc -c < "$state/alerts")" -lt 100000 ] || tail -n 50 "$state/alerts" | put "$state/alerts"
   ) >/dev/null 2>&1 &
   ;;
 configure)

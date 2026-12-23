@@ -1,7 +1,8 @@
 #!/bin/sh
 # remote-fonts.test.sh: remote-fonts.sh against stand-in ssh and scp, on a config without a final newline
 here=$(cd "$(dirname "$0")" && pwd); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export HOME="$T" PATH="$T/bin:$PATH" GHOSTTY_CONFIG="$T/config"; mkdir -p "$T/bin" "$T/dotfiles/ghostty"
+# only system tools and the stand-ins: a terminal-notifier installed here would start the alert follower
+export HOME="$T" PATH="$T/bin:/usr/bin:/bin" GHOSTTY_CONFIG="$T/config"; mkdir -p "$T/bin" "$T/dotfiles/ghostty"
 printf '#!/bin/sh\n[ "$1" = down ] && exit 255\nsh -c "$2"\n' > "$T/bin/ssh"
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/scp"; chmod +x "$T/bin/ssh" "$T/bin/scp"
 remote() { printf '# a comment\nother = 1\nfont-codepoint-map = U+AC00=B\n# BEGIN look\ntheme = %s\n# END look\n' "$1" > "$T/dotfiles/ghostty/config.ghostty"; }
@@ -25,6 +26,19 @@ printf '#!/bin/sh\ncat > "%s/clip"\n' "$T" > "$T/bin/pbcopy"; printf '#!/bin/sh\
 zsh -c '. "$HOME/.zshrc"; minipaste' >/dev/null 2>&1; f=$(cat "$T/clip"); got="$(cat "$T/sent") $(cat "$T/did") $(ls "$f" 2>/dev/null)"
 if [ "$got" = "PNG umask 077; cat > $f " ] && [ "${f#/tmp/herdr-}" != "$f" ]; then echo "ok   minipaste"; else echo "FAIL minipaste: $got, clipboard: $f"; exit 1; fi
 rm "$T/clip"; : > "$T/noimage"; zsh -c '. "$HOME/.zshrc"; minipaste' >/dev/null 2>&1; [ -e "$T/clip" ] && { echo "FAIL minipaste without an image"; exit 1; }
+
+# with terminal-notifier: each alert line the herdr Mac sends becomes a notification that opens its agent, a line
+# that names no pane is dropped, and Ghostty's own notifications are turned off
+printf '#!/bin/sh\nfor a; do printf "%%s|" "$a"; done >> "%s/notes"; echo >> "%s/notes"\n' "$T" "$T" > "$T/bin/terminal-notifier"
+printf '#!/bin/sh\nprintf "w1:p2\\tPII 성능\\t끝났습니다\\nw1;x\\tbad\\tline\\n"\n' > "$T/bin/ssh"; printf '#!/bin/sh\n' > "$T/bin/lsappinfo"
+chmod +x "$T/bin/terminal-notifier" "$T/bin/lsappinfo"; printf '#!/bin/sh\nsh -c "$2"\n' > "$T/bin/ssh.look"
+mv "$T/bin/ssh" "$T/bin/ssh.alerts"; mv "$T/bin/ssh.look" "$T/bin/ssh"; chmod +x "$T/bin/ssh" "$T/bin/ssh.alerts"; remote Light
+: > "$T/.zshrc"; sh "$here/remote-fonts.sh" me@mini >/dev/null; mv "$T/bin/ssh.alerts" "$T/bin/ssh"
+zsh -c '. "$HOME/.zshrc"; minialerts; wait' >/dev/null 2>&1; /bin/sleep 0.5
+got="$(cat "$T/notes" 2>/dev/null) $(grep -c '^desktop-notifications = false' "$T/config")"
+want='-title|PII 성능|-message|끝났습니다|-group|herdr-w1:p2|-activate|com.mitchellh.ghostty|-execute|ssh -o ConnectTimeout=10 me@mini "zsh -lc '"'"'herdr agent focus w1:p2'"'"'"| 1'
+if [ "$got" = "$want" ]; then echo "ok   alerts"; else echo "FAIL alerts, want: $want"; echo "      got: $got"; exit 1; fi
+rm "$T/bin/terminal-notifier"; printf '#!/bin/sh\nsh -c "$2"\n' > "$T/bin/ssh"
 
 # a file that is not UTF-8 keeps every line, and one with half a block is left alone
 printf 'export A=1\n# caf\351\nexport B=2\n' > "$T/.zshrc"; printf '#!/bin/sh\nsh -c "$2"\n' > "$T/bin/ssh"

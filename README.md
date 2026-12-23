@@ -68,6 +68,15 @@ writes OSC 9, which Ghostty shows on every attached terminal, over ssh too; Ghos
 focused. `card.sh` sends only `Disk low`, through `herdr notification show`. `~/.claude/stop-notify.sh`,
 `input-notify.sh` and the chime stay silent inside herdr.
 
+Clicking Ghostty's notification only brings Ghostty forward. On a computer that attaches with `mini` and has
+`terminal-notifier` (`brew install terminal-notifier`, then allow its notifications in System Settings >
+Notifications), a click also opens the agent the alert is about. `card.sh alert` writes a line per stop or wait,
+by the rules of herdr's own toast (still so a second later, and not for the pane in focus), to
+`~/.local/state/herdr-card/alerts`. `mini` follows that file over a second ssh connection and shows each line with
+`terminal-notifier`; a click brings Ghostty forward and runs `herdr agent focus` on that agent. With Ghostty in front
+it shows none, as Ghostty does. `remote-fonts.sh` turns Ghostty's own notifications off on such a computer
+(`desktop-notifications = false`), so an alert comes once. At the Mac that runs herdr, Ghostty's notifications stay.
+
 The iPhone gets an alert too, but only when nobody is at a terminal: `card.sh phone` waits until all attached
 terminals have been untouched for 3 minutes and sends one alert per stretch of work, with the session title and,
 when an agent waits, its command or question. It goes through the [Bark](https://github.com/Finb/Bark) app,
@@ -163,7 +172,8 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
 ### Over ssh
 
 - `mini`, on a computer set up with `ghostty/remote-fonts.sh`, attaches to herdr and attaches again within half a
-  minute after the link was lost (sleep, another Wi-Fi). Plain `ssh` without keepalive can sit on a frozen screen for
+  minute after the link was lost (sleep, another Wi-Fi). With `terminal-notifier` there, it also shows the alerts that
+  open their agent when clicked (see Alerts). Plain `ssh` without keepalive can sit on a frozen screen for
   two hours, and leaves mouse codes at the prompt.
 - An image cannot be pasted through ssh. `minipaste`, typed in another window of that computer, sends the image on its
   clipboard to this Mac and puts the path there on the clipboard; pasted into Claude, the path becomes the image.
@@ -246,7 +256,8 @@ A computer that attaches over ssh draws herdr with its own fonts. Without these 
 Chinese characters or ⑮ ⑯, and Hangul in a serif font. Run this there, with the address used for ssh, then quit
 and reopen Ghostty. `mini` can only attach again by itself when ssh logs in with a key. If ssh asks for a password,
 run `ssh-keygen -t ed25519` (Enter at each question; skip it if `~/.ssh/id_ed25519` exists) and then
-`ssh-copy-id <user@host>` once, before the command below. Replace `<user@host>`, brackets included, with that address.
+`ssh-copy-id <user@host>` once, before the command below. For alerts that open their agent when clicked, run
+`brew install terminal-notifier` there first. Replace `<user@host>`, brackets included, with that address.
 
 ```sh
 ssh <user@host> cat dotfiles/ghostty/remote-fonts.sh > /tmp/remote-fonts.sh && sh /tmp/remote-fonts.sh <user@host>

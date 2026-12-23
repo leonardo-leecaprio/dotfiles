@@ -2,8 +2,9 @@
 # remote-fonts.sh <user@host>: run on the computer you sit at, with the Mac that runs herdr as <user@host>.
 # Ghostty draws with the fonts, the font map and the colours of the computer in front of you, so a MacBook
 # attached over ssh needs its own copy of them. Run it again after the look has changed.
-# It also adds two commands to ~/.zshrc: `mini` attaches to herdr there, and again when the link was lost; `minipaste`
-# sends the image on the clipboard there.
+# It also adds commands to ~/.zshrc: `mini` attaches to herdr there, and again when the link was lost; `minipaste`
+# sends the image on the clipboard there; and, with terminal-notifier installed, `mini` shows herdr's alerts as
+# notifications that open their agent when clicked, in place of Ghostty's own, which can only bring Ghostty forward.
 case "$1" in "" | *[!A-Za-z0-9@._-]*) echo "usage: sh remote-fonts.sh <user@host>"; exit 1 ;; esac
 c="${GHOSTTY_CONFIG:-$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty}"
 look=$(ssh "$1" 'grep "^font-codepoint-map" ~/dotfiles/ghostty/config.ghostty; sed -n "/^# BEGIN look/,/^# END look/p" ~/dotfiles/ghostty/config.ghostty') && [ -n "$look" ] ||
@@ -20,6 +21,9 @@ block() {
     printf '%s\n# BEGIN from the herdr Mac\n%s\n# END from the herdr Mac\n' "$kept" "$2" > "$1.new" &&
     cat "$1.new" > "$1" && rm "$1.new" || { echo "could not change $1, it is as it was"; exit 1; }
 }
+# with the alerts of mini's follower, Ghostty's own notifications for herdr would come twice
+command -v terminal-notifier >/dev/null && look="$look
+desktop-notifications = false"
 block "$c" "$look"
 # mini: ssh alone notices a lost link only after hours. It then cannot tell the terminal to leave the full screen,
 # mouse reports and the keyboard mode of herdr, so mini does that (\0337 keeps the cursor where it is when there was
@@ -27,8 +31,25 @@ block "$c" "$look"
 # minipaste: an image cannot be pasted through ssh, but Claude and Codex take the path of one.
 commands() { sed "s/@HOST@/$1/" <<'X'
 unalias mini minipaste 2>/dev/null
+# the herdr Mac's alerts, as notifications that bring Ghostty forward and open their agent when clicked; one
+# follower per computer, which ends with its link and starts again with mini
+minialerts() {
+  command -v terminal-notifier >/dev/null || return 0
+  kill -0 "$(cat ~/.cache/herdr-alerts.pid 2>/dev/null)" 2>/dev/null && return 0
+  mkdir -p ~/.cache
+  setopt local_options no_monitor
+  ( ssh -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 @HOST@ 'tail -n 0 -F .local/state/herdr-card/alerts' 2>/dev/null |
+    while IFS='	' read -r pane title words; do
+      case "$pane" in "" | *[!A-Za-z0-9:_-]*) continue ;; esac
+      # with Ghostty in front the sidebar says it, as Ghostty keeps its own notifications back then
+      lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null | grep -q com.mitchellh.ghostty && continue
+      terminal-notifier -title "$title" -message "$words" -group "herdr-$pane" -activate com.mitchellh.ghostty \
+        -execute "ssh -o ConnectTimeout=10 @HOST@ \"zsh -lc 'herdr agent focus $pane'\"" >/dev/null 2>&1
+    done ) &
+  echo $! > ~/.cache/herdr-alerts.pid
+}
 mini() {
-  while ssh -t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes @HOST@ 'zsh -lc herdr'; [ $? = 255 ]; do
+  while minialerts; ssh -t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes @HOST@ 'zsh -lc herdr'; [ $? = 255 ]; do
     printf '\0337\033[<u\033[?1000;1002;1003;1004;1006;1015;2004;2031;1049l\033[<u\033[?25h'
     echo '접속이 끊겼거나 되지 않았습니다. 3초 뒤 다시 접속합니다. 그만두려면 Ctrl+C를 누르세요.'; sleep 3
   done

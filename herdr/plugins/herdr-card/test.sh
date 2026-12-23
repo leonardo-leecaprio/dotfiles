@@ -248,6 +248,18 @@ got=$(head -4 "$T/spun" | paste -sd'|' -)
 rm "$T/s.sock" "$T/spun"; echo $$ > "$S/spin.pid"; HERDR_SOCKET_PATH="$T/s.sock" sh "$here/card.sh" spin; got="$got $([ -e "$T/spun" ] && echo sent || echo stopped)"
 if [ "$got" = '{"t":"⠋ a"}|{"t":"⠀⠀⠋ b"}|{"t":"⠙ a"}|{"t":"⠀⠀⠙ b"} stopped' ]; then echo "ok   $got"; else echo "FAIL spin: $got"; fail=1; fi
 
+# alerts for a computer attached over ssh: one line per stop or wait after working, a second later, unless the agent is
+# at work again or its pane is in focus; what it asks follows the words
+cp "$T/herdr" "$T/herdr.keep"; A="$S/alerts"; rm -f "$A"
+stub herdr 'echo "{\"result\":{\"agent\":{\"pane_id\":\"p1\",\"agent\":\"claude\",\"agent_status\":\"$(cat "$T/st")\",\"focused\":$(cat "$T/fo"),\"terminal_title_stripped\":\"결제 tests\"}}}"'
+ev() { echo "$1" > "$T/st"; echo "${2:-false}" > "$T/fo"; HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$1\"}}" sh "$here/card.sh" alert; }
+ev working; ev done; ev idle; /bin/sleep 1.5
+echo '{"ask":"$ make"}' > "$S/ask-p1"; ev working; ev blocked; /bin/sleep 1.5; rm "$S/ask-p1"
+ev working; ev done true; /bin/sleep 1.5
+ev working; ev done; echo working > "$T/st"; /bin/sleep 1.5
+got=$(paste -sd'|' - < "$A" | tr '\t' '/'); mv "$T/herdr.keep" "$T/herdr"
+if [ "$got" = 'p1/결제 tests/끝났습니다|p1/결제 tests/답을 기다립니다 · $ make' ]; then echo "ok   alerts: $got"; else echo "FAIL alerts: $got"; fail=1; fi
+
 # configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away
 mkdir -p "$T/.claude"; echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"statusLine":{"type":"command","command":"old line"}}' > "$T/.claude/settings.json"
 j() { jq -r '[(.hooks | to_entries[] | .key + ":" + ([.value[].hooks[].command | if test("card.sh") then "card" else . end] | join("+"))), .model, (.statusLine.command | if test("card.sh") then "card" else . end)] | join(" ")' "$T/.claude/settings.json"; }
