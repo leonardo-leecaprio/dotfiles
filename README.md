@@ -28,39 +28,52 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
   └ tab 4 · 2h · ctx 58% ▰▰▰▱▱
 ```
 
-An agent that waits for an answer moves to the top of the panel, under `━━ needs you ━━━`, whatever its
-workspace, and `prefix+shift+1` goes to it (`prefix+shift+2` to the second card, and so on). Inside a workspace
-the most urgent card comes first (done, then working, idle), as herdr-agent-inbox ranks them. Its Inbox view sorts
-across workspaces, so `card.sh cards` sets a
-view that groups by workspace first, on every statusline refresh and agent state change. Each session records its
-own facts in `~/.local/state/herdr-card/facts-<pane>`; `cards.jq` turns them and one herdr snapshot into every card.
+An agent that waits for an answer moves to the top of the panel, under `━━ needs you ━━━`, whatever its workspace.
+Inside a workspace the most urgent card comes first (done, then working, idle), as herdr-agent-inbox ranks them.
+That plugin sorts across workspaces, so `card.sh cards` sets a view that groups by workspace first, on every
+refresh.
 
 A tab that has only its number gets the session title after it, `3 매뉴얼 작성`, because herdr's alerts and tab bar
-know an agent by its tab. A name typed by hand stays. On a phone-sized terminal herdr draws its own list instead of
-the cards; it shows the title too.
-
-herdr alone decides when to alert: `[ui.toast] delivery = "terminal"` sends one desktop notification when an
-agent stops or waits for an answer. herdr reads the whole Claude screen, so an agent whose turn has ended
-still counts as `working` while its subagents, workflows, monitors or background shells run, and one job
-gives one alert. herdr writes OSC 9, which Ghostty shows on every attached terminal, over SSH too; Ghostty
-hides it while its window is focused. `card.sh` sends only `Disk low`, through `herdr notification show`.
-`~/.claude/stop-notify.sh`, `input-notify.sh` and the chime stay silent inside herdr.
-
-The iPhone gets an alert too, but only when nobody is at a terminal: `card.sh phone` runs on every herdr state
-change, waits until all attached terminals have been untouched for 3 minutes, and sends one alert per stretch
-of work, with the session title and, when an agent waits, the command or question. It goes through the [Bark](https://github.com/Finb/Bark) app, encrypted here
-(AES-256), so Bark's server and Apple cannot read it. It is off until the phone is paired: install Bark, then run
-`sh ~/.config/herdr/card/card.sh phone-setup 'https://api.day.app/<key>'` and type the key it prints into Bark.
-`<key>` is the part after the server name in the examples that Bark shows; the quotes matter to zsh.
-Delete `~/.config/herdr/phone` to stop.
+know an agent by its tab. A name typed by hand stays. On a phone-sized terminal herdr draws its own list instead
+of the cards; it shows the title too, or what a waiting agent asks.
 
 The activity row never calls a session stalled, since a long build or test is normal. It names the tool the main agent
 runs (its subagents' tools are left out), or, with no tool running, how long the transcript has
 been silent for 3m+, which can be long thinking or a hung API call.
 
-The Spaces panel shows this Mac's load on top, then the agents per state of each workspace, with the marks of the
-cards (`×1 ✓1 ◐2 ○2`), its
-branch and every linked worktree of its repo:
+`herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort, context, quota), the
+session transcript (background subagents launched and not yet reported back, and the todo list replayed from the
+Claude app's `update_plan` calls) and Claude's hooks (the tool at work, the command or question that waits). Each
+session records its own facts in `~/.local/state/herdr-card/`; `cards.jq` turns them and one herdr snapshot into
+every card. The `configure` action adds the hooks with `|| true`, so a broken script never blocks Claude;
+`uninstall` removes them.
+
+### Alerts
+
+herdr alone decides when to alert: `[ui.toast] delivery = "terminal"` sends one desktop notification when an agent
+stops or waits for an answer. herdr reads the whole Claude screen, so an agent whose turn has ended still counts
+as `working` while its subagents, workflows, monitors or background shells run, and one job gives one alert. herdr
+writes OSC 9, which Ghostty shows on every attached terminal, over ssh too; Ghostty hides it while its window is
+focused. `card.sh` sends only `Disk low`, through `herdr notification show`. `~/.claude/stop-notify.sh`,
+`input-notify.sh` and the chime stay silent inside herdr.
+
+The iPhone gets an alert too, but only when nobody is at a terminal: `card.sh phone` waits until all attached
+terminals have been untouched for 3 minutes and sends one alert per stretch of work, with the session title and,
+when an agent waits, its command or question. It goes through the [Bark](https://github.com/Finb/Bark) app,
+encrypted here (AES-256), so Bark's server and Apple cannot read it. An alert that could not be sent leaves a line
+in `~/.local/state/herdr-card/phone-failed`. Alerts are off until the phone is paired:
+
+1. Install Bark on the iPhone. `<key>` below is the part after the server name in the examples that it shows.
+2. Run `sh ~/.config/herdr/card/card.sh phone-setup 'https://api.day.app/<key>'` in a plain shell. The quotes matter to zsh.
+3. Type what it prints into Bark's Push Encryption, then press Enter for a test alert.
+
+Delete `~/.config/herdr/phone` to stop.
+
+### Spaces panel
+
+The panel shows this Mac's load on top, then the agents per state of each workspace, with the marks of the cards
+(`×1 ✓1 ◐2 ○2`; `●` and `⚑` are agents marked unread or settled by hand), its branch and every linked worktree of
+its repo:
 
 ```
 cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
@@ -83,6 +96,8 @@ nothing; if it stops, the row disappears within 30 s. `behind origin` and `to pu
 `git fetch`. A checkout nobody pulls, because the work happens in worktrees, stays behind; that is
 harmless.
 
+### Plugins
+
 Five plugins, no changes to herdr itself:
 
 | Plugin | Gives |
@@ -100,19 +115,22 @@ Heeler gives the paired phone a full SSH login: its key is a line in `~/.ssh/aut
 under Settings > Notifications in Heeler. It is on for every new Mac, and those alerts also come while somebody
 works over SSH; `card.sh phone` sends the alerts.
 
+### Look
+
 The look is Hanji Light: `[theme.custom]` and the row colours in `herdr/config.toml`, and the block between
 `BEGIN look` and `END look` in `ghostty/config.ghostty`. A Claude session keeps the text colours of the
 terminal it started in, so sessions from a dark one write white; `minimum-contrast` turns that black. Pick
 `/theme` in such a session, or restart it, for the right colours.
 
-`herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
-context, quota), the session transcript (background subagents launched and not yet reported back,
-and the todo list replayed from the Claude app's `update_plan` calls)
-and Claude hooks (approvals). Its `configure` action adds the
-hooks with `|| true`, so a broken script never blocks Claude; `uninstall` removes them.
+### Keys
 
-Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes), `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,
-`prefix+g` go to any agent, `prefix+shift+1..9` to the n-th card.
+| Key | Does |
+|---|---|
+| `prefix+shift+1..9` | go to the n-th card; the first is the one that waits for you, when any does |
+| `prefix+g` | go to any agent |
+| `prefix+t` | todo list of the focused agent, opened under it; any key closes it |
+| `prefix+m`, `prefix+shift+m` | settle the agent, mark it unread |
+| `prefix+i` | inbox popup |
 
 ### Over ssh
 
@@ -134,8 +152,10 @@ Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes)
   `cp ~/dotfiles/herdr/local.herdr-server.plist ~/Library/LaunchAgents/`. Without it nothing runs after a reboot
   until somebody types `herdr`. A server that is first started over ssh may not read the login keychain, where
   Claude keeps its credentials, and hands `SSH_CONNECTION` to its panes. Plannotator then listens on every network
-  interface without a login; `PLANNOTATOR_REMOTE=0` prevents that.
-  Logging out of this Mac would probably stop a server started this way.
+  interface without a login; `PLANNOTATOR_REMOTE=0` prevents that. Logging out of this Mac would probably stop a
+  server started at login.
+- When the iPhone is the first to start herdr, Korean breaks in the shells (Heeler sets `LC_ALL=C`). Start it from a
+  computer instead.
 - With FileVault on, somebody has to log in at this Mac after a reboot before Tailscale is up. Turn on "Launch at
   login" in the Tailscale app.
 
