@@ -6,7 +6,7 @@
 | `herdr/plugins/herdr-card/` | linked as a herdr plugin; `~/.config/herdr/card` points here |
 | `herdr/agent-detection/claude.toml` | linked from `~/.config/herdr/agent-detection/claude.toml`: herdr's Claude screen rules plus one that reads running background shells as working. It shadows herdr's remote rules, so re-copy them when `herdr server agent-manifests` shows a newer remote |
 | `ghostty/config.ghostty` | `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` |
-| `ghostty/remote-fonts.sh` | run on a computer that attaches over ssh: copies the fonts and the font map to it |
+| `ghostty/remote-fonts.sh` | run on a computer that attaches over ssh: copies the fonts, the font map and the look to it |
 
 ## herdr agent sidebar
 
@@ -18,7 +18,7 @@ tab 2 · 3m · ☰ 5/8                 tab · time in current state · todo step
 ● Ghostty에서 이미지 붙여넣기        state icon · session title
 ⎇ feat/windivert-sni               git branch of the directory it works in
 [icon] · Opus 5.5 · medium         model · effort
-idle · ⚑ · ctx ▰▰▱▱▱▱ 36%          state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
+◓ · working · ctx ▰▰▱▱▱ 36%        turns while it works · state · context used (yellow 50%+, orange 75%+, red 90%+)
 ⏱ $ npm test · 6m                  what it has been doing for 1m+ while working: a tool, or `no output 4m`
 ↳ #11 WinDivert SNI b… · 12m +1    running subagents: the first one's description, how long it has run, +N more
 $ git push origin feat/stage1-a…   command waiting for approval (only while blocked)
@@ -73,13 +73,26 @@ The top Claude card
 also shows the account's quota, `quota 7d 38% ↻4d11h`, with the time until it resets. From 90% the row turns
 red and the window gets a `!`.
 
-Three plugins, no changes to herdr itself:
+Five plugins, no changes to herdr itself:
 
 | Plugin | Gives |
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
+| [herdr-spinner](https://github.com/hasuwini77/herdr-spinner) | the turning mark on a working card |
+| [Heeler](https://github.com/ZingerLittleBee/Heeler) | read and answer the agents from the iPhone |
 | `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo marker and popup, command awaiting approval, account quota, worktree rows, commits behind origin and to push, CPU / memory / free disk |
+
+The spinner runs one `herdr` command per working card and frame. At 0.4 s per frame and six working cards
+that is about 12% of one core, estimated from a measurement at 0.25 s.
+
+Heeler gives the paired phone a full SSH login: its key is a line in `~/.ssh/authorized_keys`. Its own
+notifications stay off, because they also come while somebody works over SSH; `card.sh phone` sends the alerts.
+
+The look is Hanji Light: `[theme.custom]` and the row colours in `herdr/config.toml`, and the block between
+`BEGIN look` and `END look` in `ghostty/config.ghostty`. A Claude session keeps the text colours of the
+terminal it started in, so sessions from a dark one write white; `minimum-contrast` turns that black. Pick
+`/theme` in such a session, or restart it, for the right colours.
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
 context, quota), the session transcript (background subagents launched and not yet reported back,
@@ -112,10 +125,16 @@ herdr plugin link ~/dotfiles/herdr/plugins/herdr-card
 ln -s ~/dotfiles/herdr/plugins/herdr-card ~/.config/herdr/card
 herdr plugin action invoke configure --plugin herdr-card
 
-# 3. the other two plugins
+# 3. the other plugins
 git clone https://github.com/levi-qiao/herdr-agent-usage ~/.local/src/herdr-agent-usage
 (cd ~/.local/src/herdr-agent-usage && ./install.sh --agent claude,codex)
 herdr plugin install douglascorrea/herdr-agent-inbox --yes
+# at the commits that were read before installing
+herdr plugin install hasuwini77/herdr-spinner --ref b48615b1ad15657a01376d0fd52c1c8bb25a7a5c --yes
+echo '{ "style": "circle", "intervalMs": 400, "logos": false }' > "$(herdr plugin config-dir hasuwini77.spinner)/config.json"
+herdr plugin action invoke restart --plugin hasuwini77.spinner
+herdr plugin install ZingerLittleBee/Heeler --ref 63db479e402b0abfb9e7f47e7eb52c1912094796 --yes
+herdr plugin action invoke heeler.pair   # then scan the QR code in the Heeler app
 
 # 4. config last (the plugin installs above rewrite parts of it)
 cp ~/dotfiles/herdr/config.toml ~/.config/herdr/config.toml

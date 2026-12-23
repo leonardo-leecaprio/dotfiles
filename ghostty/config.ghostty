@@ -63,3 +63,19 @@ font-codepoint-map = U+2300-U+23FF=Apple Symbols
 
 # Pin Hangul and the card symbols to D2Coding: otherwise the fallback font depends on which glyph loads first.
 font-codepoint-map = U+21B3,U+21BB,U+25B0-U+25B1,U+2691,U+2714,U+3131-U+318E,U+AC00-U+D7A3=D2Coding
+
+# BEGIN look: Hanji Light, with the colours of herdr/config.toml. remote-fonts.sh copies this block too.
+theme = Zenbones Light
+background = #f7f2e7
+foreground = #2f2a22
+palette = 8=#6b6152
+palette = 6=#2b747c
+# A Claude session started on a dark terminal keeps writing white: turn that black, leave the faint rules alone.
+minimum-contrast = 1.3
+font-family = D2Coding
+font-size = 14
+adjust-cell-height = 12%
+window-padding-x = 12
+window-padding-y = 10
+window-padding-balance = true
+# END look
