@@ -176,13 +176,15 @@ Do these steps first:
 - Install Claude Code and Codex, and start each once, so that `~/.claude` and `~/.codex` exist. `herdr integration install` stops when the folder is missing.
 - Install Rust with [rustup](https://rustup.rs). herdr-agent-usage builds with Rust 1.95, and Homebrew's `rust` 1.86 fails to build it.
 - Open Ghostty once, so that it creates its config folder.
-- Install [herdr](https://herdr.dev) 0.9.5, and with Homebrew `node` (herdr-spinner), `jq` and `font-d2coding` (a cask; the
-  terminal font, which `ghostty/remote-fonts.sh` copies from here).
+- With Homebrew, install `herdr` ([0.9.5](https://herdr.dev) here), `node` (herdr-spinner), `jq` and `font-d2coding` (a cask; the
+  terminal font, which `ghostty/remote-fonts.sh` copies from here). herdr's own installer would put herdr where
+  `herdr/bin/herdr` belongs.
+- Turn on System Settings > General > Sharing > Remote Login. `mini`, `remote-fonts.sh` and Heeler connect over ssh.
 
 Run the commands in a herdr pane. The `configure` action needs a running herdr server.
 
 ```sh
-# 1. herdr's own hooks. They create ~/.claude/settings.json and ~/.codex/hooks.json.
+# 1. the hooks of herdr itself. They create ~/.claude/settings.json and ~/.codex/hooks.json.
 #    Without these files, configure stops or skips Codex.
 herdr integration install claude && herdr integration install codex
 
@@ -191,7 +193,7 @@ herdr integration install claude && herdr integration install codex
 herdr plugin link ~/dotfiles/herdr/plugins/herdr-card
 ln -s ~/dotfiles/herdr/plugins/herdr-card ~/.config/herdr/card
 herdr plugin action invoke configure --plugin herdr-card
-ln -s ~/dotfiles/herdr/bin/herdr ~/.local/bin/herdr
+mkdir -p ~/.local/bin && ln -s ~/dotfiles/herdr/bin/herdr ~/.local/bin/herdr
 
 # 3. the other plugins
 git clone https://github.com/levi-qiao/herdr-agent-usage ~/.local/src/herdr-agent-usage
@@ -217,6 +219,10 @@ mkdir -p ~/.config/herdr/agent-detection
 ln -s ~/dotfiles/herdr/agent-detection/claude.toml ~/.config/herdr/agent-detection/claude.toml
 herdr server reload-agent-manifests
 ```
+
+Then quit Ghostty with Cmd+Q and open it again; the agents keep running. In a new shell, `ls -l "$(command -v herdr)"`
+must point to `dotfiles/herdr/bin/herdr`. If it does not, put `export PATH="$HOME/.local/bin:$PATH"` at the end of
+`~/.zshrc`.
 
 A computer that attaches over ssh draws herdr with its own fonts. Without these it shows the brand icons as
 Chinese characters or ⑮ ⑯, and Hangul in a serif font. Run this there, with the address used for ssh, then quit
