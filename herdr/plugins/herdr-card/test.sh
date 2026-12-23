@@ -92,20 +92,23 @@ quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day
 # the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret
 secret=0123456789abcdef0123456789abcdef
 stub sleep '/bin/sleep .05'
-stub stat 'echo "$INPUT"'
+stub stat 'cat "$HOME/input"'
+stub date 'cat "$HOME/now"'
 stub herdr 'echo "{\"result\":{\"agent\":{\"state_change_seq\":$(cat "$HOME/seq"),\"terminal_title_stripped\":\"PII 성능\"}}}"'
 stub curl 'for a; do case "$a" in ciphertext=*) c=${a#*=} ;; iv=*) iv=${a#*=} ;; https:*) u=$a ;; esac; done
 hex() { printf %s "$1" | xxd -p -c 64; }
 echo "$u $(echo "$c" | openssl enc -d -aes-256-cbc -K "$(hex '$secret')" -iv "$(hex "$iv")" -base64 -A | jq -r "[.title, .body] | join(\"|\")")" >> "$HOME/sent"'
 url=https://bark.example/KEY
-# phone <name> <seconds since the last key press> <want> <event> ... : each case in its own home, all at once;
-# "unpaired" leaves the phone out, "moved" stands for a change of state meanwhile
+# phone <name> <want> <step> ... : each case in its own home and on its own clock, all at once. A step is a
+# state herdr reports, "input"/"now" and seconds from the start (last key press an hour ago), "unpaired", or
+# "moved" for a change of state meanwhile.
 phone() {
   (
-    name=$1 INPUT=$(( $(date +%s) - $2 )) want=$3 HOME="$T/phone-$1"; export INPUT HOME; shift 3
-    mkdir -p "$HOME/.config/herdr"; : > "$HOME/sent"; echo 7 > "$HOME/seq"
+    name=$1 want=$2 HOME="$T/phone-$1"; export HOME; shift 2
+    mkdir -p "$HOME/.config/herdr"; : > "$HOME/sent"; echo 7 > "$HOME/seq"; echo 100000 > "$HOME/now"; echo 96400 > "$HOME/input"
     printf '%s\n%s\n' "$url" "$secret" > "$HOME/.config/herdr/phone"
     for e; do case "$e" in unpaired) rm "$HOME/.config/herdr/phone" ;; moved) echo 8 > "$HOME/seq" ;;
+      input* | now*) echo $((100000 + ${e#*[tw]})) > "$HOME/${e%[-+]*}" ;;
       *) HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$e\"}}" sh "$here/card.sh" phone ;; esac; done
     # an expected alert may take a while on a busy Mac; then, or when none is expected, time for a wrong one
     i=0; while [ -n "$want" ] && [ ! -s "$HOME/sent" ] && [ $i -lt 100 ]; do /bin/sleep .1; i=$((i + 1)); done; /bin/sleep 2
@@ -113,12 +116,13 @@ phone() {
     if [ "$got" = "$want" ]; then echo "ok   phone, $name: ${got:-nothing}"; else echo "FAIL phone, $name, want: $want, got: $got"; fi
   ) >> "$T/phone.out" &
 }
-phone 'not set up' 3600 '' unpaired working done
-phone 'away' 3600 "$url PII 성능|끝났습니다" working done done idle
-phone 'away, asked' 3600 "$url PII 성능|답을 기다립니다" working blocked
-phone 'a key pressed since' -5 '' working done
-phone 'at the terminal a minute ago' 60 '' working done
-phone 'working again' 3600 '' working done moved
-phone 'opened, never worked' 3600 '' idle
-wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 7 ] || fail=1
+phone 'not set up' '' unpaired working done
+phone 'away' "$url PII 성능|끝났습니다" working done done idle
+phone 'away, asked' "$url PII 성능|답을 기다립니다" working blocked
+phone 'left right after it stopped' "$url PII 성능|끝났습니다" input-5 working done input+30 now+300
+phone 'stayed after it stopped' '' input-5 working done input+90 now+300
+phone 'left a minute ago' '' input-60 working done
+phone 'working again' '' input-5 working done moved now+300
+phone 'opened, never worked' '' idle
+wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 8 ] || fail=1
 exit $fail

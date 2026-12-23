@@ -442,14 +442,14 @@ phone)
   stopped=$(date +%s)
   seq=$(herdr agent get "$pane" 2>/dev/null | jq -r .result.agent.state_change_seq)
   # in the background: herdr runs at most 32 plugin commands at once, and this waits until the terminals
-  # have been untouched for 3 minutes. Input after the stop means somebody is there and herdr's own alert
-  # did the job; an agent that moved on needs no alert.
+  # have been untouched for 3 minutes. Input more than a minute after the stop means somebody stayed and
+  # herdr's own alert did the job; sooner, they may be on their way out. An agent that moved on needs no alert.
   (
     while sleep 10; do
       agent=$(herdr agent get "$pane" 2>/dev/null)
       [ "$(printf '%s' "$agent" | jq -r .result.agent.state_change_seq)" = "$seq" ] || exit 0
       last=$(last_input)
-      [ "$last" -gt "$stopped" ] && exit 0
+      [ "$last" -gt $((stopped + 60)) ] && exit 0
       [ $(( $(date +%s) - last )) -ge 180 ] && break
     done
     push "$(printf '%s' "$agent" | jq -r '.result.agent.terminal_title_stripped // "herdr"')" "$text"
