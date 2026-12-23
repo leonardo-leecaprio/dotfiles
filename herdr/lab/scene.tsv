@@ -1,0 +1,9 @@
+# space	repo	kind	state	title	branch	model	effort	ctx%	todo step	question	activity	subagent	shell
+EDR	edr	claude	blocked	Ghostty에서 이미지 붙여넣기	feat/statusline-wrap	Opus 5.6	high	41	-	$ git push origin feat/statusline-wrap --force-with-lease	-	-	-
+EDR	edr-wt/windivert-sni	claude	working	WinDivert SNI 필터	feat/windivert-sni	Opus 5.6	high	36	≡ 5/8 테스트를 병렬로 실행	-	│ ◷ Run the tests · 6m	│ ↳ #11 WinDivert SNI 우회 확인 · 12m +1	│ & npm run build · 2m
+EDR	edr	claude	idle	매뉴얼 작성	main	Sonnet 5.6	medium	58	-	-	-	-	-
+TLR	tlr	codex	working	릴리스 노트 정리	main	gpt-5.5-codex	high	-	-	-	-	-	-
+TLR	tlr	claude	working	로그인 화면 리팩터링	refactor/login-screen	Opus 5.6	xhigh	82	≡ 2/4 폼 검증을 훅으로 옮기기	-	│ no output 4m	-	-
+TLR	tlr	claude	done	CI 캐시 고치기	fix/ci-cache	Opus 5.6	high	93	-	-	-	-	-
+notes	notes	claude	idle	주간 회고 메모	main	Haiku 5.5	-	12	-	-	-	-	-
+notes	notes	shell	-	-	-	-	-	-	-	-	-	-	-

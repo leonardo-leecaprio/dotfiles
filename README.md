@@ -244,3 +244,12 @@ herdr-agent-usage writes `font-codepoint-map = U+E1A0-U+E1B6="Herdr Agent Icons 
 Ghostty config. Ghostty keeps those quotes as part of the font name, finds no such font, and
 falls back to another font (D2Coding draws ⑮ ⑯ there). `ghostty/config.ghostty` here has the
 quotes removed; after a plugin reinstall, remove them again and reload Ghostty.
+
+### Lab
+
+To see a change to the cards before it reaches the Mac that runs herdr, run `sh herdr/lab/lab.sh`. It starts a
+throwaway herdr with this checkout's `config.toml` and `herdr-card`, fills it with the made-up agents in
+`herdr/lab/scene.tsv`, and attaches to it in a detached tmux. `sh herdr/lab/lab.sh shot <name>` saves the screen
+as text, and as a PNG when Google Chrome is installed. The lab has its own HOME and socket under
+`/tmp/herdr-lab-<uid>`, so it never reaches the live server, its config or `~/.claude`. It needs `tmux`
+(`brew install tmux`). `sh herdr/lab/lab.sh stop` ends it.
