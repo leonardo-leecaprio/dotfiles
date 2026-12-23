@@ -13,6 +13,7 @@
 #   card.sh spin                     the turning mark in front of each working card's title (started with herdr; usage restarts it)
 #   card.sh usage                    this Mac's CPU, memory and free disk, on top of the Spaces panel (config.toml, every 10 s)
 #   card.sh mac-space                make the workspace that shows it, once per machine
+#   card.sh board [again]            the agent board (board.py) in a tab of that workspace; again: only if the tab is there
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh phone-setup <Bark URL>   pair the iPhone: store its key, send a first alert
 #   card.sh started                  herdr's server started (plugin startup)
@@ -479,6 +480,8 @@ started)
   rm -f "$state"/worked-* "$state"/alerted-*
   sh "$here/card.sh" cards; sh "$here/card.sh" worktrees
   spin_up
+  # herdr brings the board's tab back with a plain shell in it, which needs a moment to start
+  sleep 3; sh "$here/card.sh" board again
   ;;
 spin)
   # the turning mark of the working cards, and of their count in Spaces: cards.jq leaves in $state/spin the request that
@@ -549,7 +552,24 @@ mac-space)
   [ -n "$ws" ] || exit 1
   jq -cn --arg ws "$ws" '{id: "card:mac", method: "workspace.move", params: {workspace_id: $ws, insert_index: 0}}' |
     nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}"
-  sh "$here/card.sh" cards; sh "$here/card.sh" usage
+  sh "$here/card.sh" cards; sh "$here/card.sh" usage; sh "$here/card.sh" board
+  ;;
+board)
+  # it types only into the shell of the tab "board": not where a program or an agent runs
+  ws=$(herdr workspace list 2>/dev/null | jq -r 'first(.result.workspaces[] | select(.label == "mac") | .workspace_id) // empty')
+  [ -n "$ws" ] || exit 1
+  tab=$(herdr tab list --workspace "$ws" 2>/dev/null | jq -r 'first(.result.tabs[] | select(.label == "board") | .tab_id) // empty')
+  if [ -n "$tab" ]; then
+    pane=$(herdr pane list 2>/dev/null | jq -r --arg t "$tab" 'first(.result.panes[] | select(.tab_id == $t and .agent == null) | .pane_id) // empty')
+    [ -n "$pane" ] && herdr pane process-info --pane "$pane" 2>/dev/null |
+      jq -e '.result.process_info | .shell_pid == .foreground_process_group_id' >/dev/null || exit 0
+  else
+    [ "$2" = again ] && exit 0
+    pane=$(herdr tab create --workspace "$ws" --cwd "$HOME" --label board --no-focus | jq -r '.result.root_pane.pane_id // empty')
+    [ -n "$pane" ] || exit 1
+    sleep 1
+  fi
+  herdr pane run "$pane" "python3 ~/.config/herdr/card/board.py" >/dev/null
   ;;
 usage)
   # this Mac's usage, with a line under it, on top of the Spaces panel: herdr has no panel of

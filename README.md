@@ -124,6 +124,13 @@ macOS reports memory pressure, whatever the percentage, because macOS fills memo
 under 60 GB and red under 40 GB; a `Disk low: 39G free` notification then shows once, and not again until 60 GB are
 free.
 
+The tab `board` of that workspace is the agent board (`board.py`): every agent as a card under Idle, Working, Needs you
+or Done, after [herdr-agent-board](https://herdr.dev/layouts/Jameson13B/herdr-agent-board/), which needs the desktop
+app. A finished agent that closed its turn with a question is under Needs you here, though the sidebar has it under
+finished. A click on a card, or its number, goes to the agent; the wheel scrolls a column. herdr opens a workspace at the tab
+last used there, so keep other work out of `mac`. Ctrl+C ends the board, and `sh ~/.config/herdr/card/card.sh board`
+starts it again, as herdr's start does while the tab exists.
+
 herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config.toml` that prints nothing; it
 refreshes the cards and Spaces. If it stops, the usage disappears within 30 s. It is not in the tab bar, because herdr
 drops everything at the right of a tab bar that is full of tabs.
@@ -244,7 +251,7 @@ cp ~/dotfiles/herdr/config.toml ~/.config/herdr/config.toml
 cp ~/dotfiles/ghostty/config.ghostty "$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
 herdr server reload-config
 
-# 5. the workspace that shows this Mac's usage on top of Spaces
+# 5. the workspace that shows this Mac's usage on top of Spaces, with the agent board in it
 sh ~/.config/herdr/card/card.sh mac-space
 
 # 6. Claude screen rules
