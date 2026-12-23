@@ -72,6 +72,8 @@ palette = 8=#6b6152
 palette = 6=#2b747c
 # A Claude session started on a dark terminal keeps writing white: turn that black, leave the faint rules alone.
 minimum-contrast = 1.3
+# an empty name first: otherwise a font that the config names earlier stays the main one
+font-family = ""
 font-family = D2Coding
 font-size = 14
 adjust-cell-height = 12%

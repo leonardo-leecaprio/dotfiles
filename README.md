@@ -50,7 +50,8 @@ The iPhone gets an alert too, but only when nobody is at a terminal: `card.sh ph
 change, waits until all attached terminals have been untouched for 3 minutes, and sends one alert per stretch
 of work, with the session title and, when an agent waits, the command or question. It goes through the [Bark](https://github.com/Finb/Bark) app, encrypted here
 (AES-256), so Bark's server and Apple cannot read it. It is off until the phone is paired: install Bark, then run
-`sh ~/.config/herdr/card/card.sh phone-setup <the address Bark shows>` and type the key it prints into Bark.
+`sh ~/.config/herdr/card/card.sh phone-setup 'https://api.day.app/<key>'` and type the key it prints into Bark.
+`<key>` is the part after the server name in the examples that Bark shows; the quotes matter to zsh.
 Delete `~/.config/herdr/phone` to stop.
 
 The activity row never calls a session stalled, since a long build or test is normal. It names the tool the main agent
@@ -146,7 +147,8 @@ Do these steps first:
 - Install Claude Code and Codex, and start each once, so that `~/.claude` and `~/.codex` exist. `herdr integration install` stops when the folder is missing.
 - Install Rust with [rustup](https://rustup.rs). herdr-agent-usage builds with Rust 1.95, and Homebrew's `rust` 1.86 fails to build it.
 - Open Ghostty once, so that it creates its config folder.
-- Install the terminal font: `brew install --cask font-d2coding`. `ghostty/remote-fonts.sh` copies it from here.
+- Install [herdr](https://herdr.dev) 0.9.5, and with Homebrew `node` (herdr-spinner), `jq` and `font-d2coding` (a cask; the
+  terminal font, which `ghostty/remote-fonts.sh` copies from here).
 
 Run the commands in a herdr pane. The `configure` action needs a running herdr server.
 
@@ -188,7 +190,8 @@ herdr server reload-agent-manifests
 
 A computer that attaches over ssh draws herdr with its own fonts. Without these it shows the brand icons as
 Chinese characters or ⑮ ⑯, and Hangul in a serif font. Run this there, with the address used for ssh, then quit
-and reopen Ghostty:
+and reopen Ghostty. `mini` can only attach again by itself when ssh logs in with a key: run `ssh-copy-id <user@host>`
+once if it asks for a password.
 
 ```sh
 ssh <user@host> cat dotfiles/ghostty/remote-fonts.sh > /tmp/remote-fonts.sh && sh /tmp/remote-fonts.sh <user@host>
@@ -197,8 +200,8 @@ ssh <user@host> cat dotfiles/ghostty/remote-fonts.sh > /tmp/remote-fonts.sh && s
 If Korean turns into unrelated characters in one long-lived tab only, that is a Ghostty 1.4.0 bug: press Cmd+=
 and then Cmd+0 there.
 
-The height of the Agents panel is not in `config.toml`. Drag the line between Spaces and Agents;
-herdr saves it in `~/.local/state/herdr/client-shell/`.
+The height of the Agents panel is not in `config.toml`. Drag the line between Spaces and Agents
+up until the last worktree row just fits, which leaves the most room for cards; herdr saves it in `~/.local/state/herdr/client-shell/`.
 
 herdr-agent-usage writes `font-codepoint-map = U+E1A0-U+E1B6="Herdr Agent Icons Max"` into the
 Ghostty config. Ghostty keeps those quotes as part of the font name, finds no such font, and

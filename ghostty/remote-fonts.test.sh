@@ -13,7 +13,7 @@ got=$(grep -v '^#' "$T/config" | paste -sd';' -)
 if [ "$got" = "$want" ] && cmp -s "$T/config.before-herdr" "$T/before"; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; exit 1; fi
 
 # mini: attaches again after a lost link (255), stops when herdr was left on purpose
-printf 'export A=1' > "$T/.zshrc"; sh "$here/remote-fonts.sh" me@mini >/dev/null; sh "$here/remote-fonts.sh" me@mini >/dev/null
+printf 'alias mini=true\nexport A=1' > "$T/.zshrc"; sh "$here/remote-fonts.sh" me@mini >/dev/null; sh "$here/remote-fonts.sh" me@mini >/dev/null
 printf '#!/bin/sh\necho "$*" >> "%s/calls"\n[ $(wc -l < "%s/calls") -ge 3 ] || exit 255\n' "$T" "$T" > "$T/bin/ssh"; printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/sleep"
 zsh -c '. "$HOME/.zshrc"; mini; echo "$A"' > "$T/out" 2>&1
 got="$(sort -u "$T/calls") x$(grep -c . "$T/calls") $(tail -1 "$T/out") $(grep -c 'mini()' "$T/.zshrc")"

@@ -150,7 +150,7 @@ mv "$T/herdr.fast" "$T/herdr"; rm "$T/.local/state/herdr-card/next-statusline"
 secret=0123456789abcdef0123456789abcdef
 stub sleep '/bin/sleep .05'
 stub stat 'cat "$HOME/input"'
-stub ps 'echo "ttys001 00:$(( $(cat "$HOME/now") - $(cat "$HOME/attached") )) herdr"'
+stub ps 'echo "ttys001 00:$(( $(cat "$HOME/now") - $(cat "$HOME/attached") )) herdr$(cat "$HOME/how" 2>/dev/null)"'
 stub date 'cat "$HOME/now"'
 stub herdr '[ -e "$HOME/gone" ] && exit 1; echo "{\"result\":{\"agent\":{\"agent\":\"$(cat "$HOME/agent" 2>/dev/null || echo claude)\",\"agent_status\":\"$(cat "$HOME/status")\",\"state_change_seq\":$(cat "$HOME/seq"),\"terminal_title_stripped\":\"PII 성능\"}}}"'
 stub curl 'for a; do case "$a" in ciphertext=*) c=${a#*=} ;; iv=*) iv=${a#*=} ;; https:*) u=$a ;; esac; done
@@ -161,7 +161,7 @@ url=https://bark.example/KEY
 # state herdr reports, "input"/"attached"/"now" and seconds from the start (last key press an hour ago), "unpaired",
 # or "moved" for a change of state meanwhile, "resumed" for one that herdr has made but not reported yet, "gone"
 # for an agent whose process has ended, "asks" for a command it wants to run, "codex" for
-# another agent.
+# another agent, "heeler" when the only client is the iPhone app, which attaches to one agent.
 phone() {
   (
     name=$1 want=$2 HOME="$T/phone-$1"; export HOME; shift 2
@@ -171,6 +171,7 @@ phone() {
       resumed) echo working > "$HOME/status" ;; settled) echo done > "$HOME/status" ;; gone) : > "$HOME/gone" ;;
       asks) mkdir -p "$HOME/.local/state/herdr-card"; echo '{"pane":"p1","ask":"$ git push --force"}' > "$HOME/.local/state/herdr-card/ask-p1" ;;
       input* | attached* | now*) echo $((100000 + ${e##*[a-z]})) > "$HOME/${e%[-+]*}" ;;
+      heeler) echo " agent attach p2" > "$HOME/how" ;;
       codex) echo codex > "$HOME/agent" ;;
       *) [ "$e" != blocked ] || echo blocked > "$HOME/status"; HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$e\"}}" sh "$here/card.sh" phone ;; esac; done
     # an expected alert may take a while on a busy Mac; then, or when none is expected, time for a wrong one
@@ -189,11 +190,12 @@ phone 'stayed after it stopped' '' input-5 working done input+90 now+300
 phone 'left a minute ago' '' input-60 working done
 # a client counts as touched the moment it attaches, also when ssh reconnects by itself
 phone 'only reconnected after it stopped' "$url PII 성능|끝났습니다" working done attached+90 input+91 now+300
+phone 'typing to another agent in Heeler' "$url PII 성능|끝났습니다" heeler input-5 working done input+90 now+100
 phone 'attached and typed after it stopped' '' input-5 working done attached+90 input+120 now+310
 phone 'working again' '' input-5 working done moved now+300
 phone 'opened, never worked' '' idle
 phone 'working again before the stop was handled' '' working resumed done
 phone 'working again before the stop was handled, then done' "$url PII 성능|끝났습니다" working resumed done settled done
 phone 'process gone' '' working gone done
-wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 15 ] || fail=1
+wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 16 ] || fail=1
 exit $fail

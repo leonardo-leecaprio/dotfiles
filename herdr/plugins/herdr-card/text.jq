@@ -1,6 +1,7 @@
-# text.jq: text measured in terminal columns. A Hangul or Hanja character takes two.
-def cols: explode | map(if . >= 4352 and (. <= 4447 or (. >= 11904 and . <= 55203) or (. >= 63744 and . <= 64255)
-    or (. >= 65040 and . <= 65135) or (. >= 65281 and . <= 65376) or (. >= 127744 and . <= 129791)) then 2 else 1 end) | add // 0;
+# text.jq: text measured in terminal columns. A Hangul or Hanja character takes two, and so does an emoji.
+def cols: [8986, 8987, 9193, 9194, 9195, 9196, 9200, 9203, 9889, 9917, 9918, 9940, 9989, 10024, 10060, 10062, 10067, 10068, 10069, 10071, 10133, 10134, 10135, 11035, 11036, 11088, 11093] as $emoji
+  | explode | map(if . >= 4352 and (. <= 4447 or (. >= 11904 and . <= 55203) or (. >= 63744 and . <= 64255)
+    or (. >= 65040 and . <= 65135) or (. >= 65281 and . <= 65376) or (. >= 127744 and . <= 129791) or (. as $c | $emoji | index($c) != null)) then 2 else 1 end) | add // 0;
 
 # [as much as fits in $n columns, the rest]
 def cut($n): reduce (explode[] | [.] | implode) as $c (["", ""];

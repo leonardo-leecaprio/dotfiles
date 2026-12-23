@@ -20,11 +20,12 @@ overlay1 = "#574f42"
 text = "#2f2a22"
 subtext0 = "#574f42"
 mauve = "#7d4672"
-green = "#3f5c20"
+# herdr draws idle in green and done in teal; the cards have idle in grey and done in green
+green = "#5d5445"
 yellow = "#7f4410"
 red = "#a8233f"
 blue = "#1f5877"
-teal = "#185c57"
+teal = "#3f5c20"
 peach = "#8c3a12"
 
 [ui]

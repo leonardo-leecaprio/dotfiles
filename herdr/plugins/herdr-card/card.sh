@@ -196,10 +196,10 @@ push() {
 
 # last_input -> when a key was last pressed in any terminal attached to herdr, over SSH too; 0 with none.
 # Attaching touches the terminal by itself, also when ssh reconnects with nobody there, so a client's first
-# 5 seconds do not count.
+# 5 seconds do not count. Heeler attaches to one agent (herdr agent attach), and sees no alert for the others.
 last_input() {
   now=$(date +%s)
-  ps -axo tty=,etime=,command= | awk '$1 != "??" && $3 ~ /(^|\/)herdr$/ { n = split($2, t, /[-:]/); print $1, t[n] + 60 * t[n-1] + 3600 * t[n-2] + 86400 * t[n-3] }' |
+  ps -axo tty=,etime=,command= | awk '$1 != "??" && $3 ~ /(^|\/)herdr$/ && $4 !~ /^(agent|terminal)$/ { n = split($2, t, /[-:]/); print $1, t[n] + 60 * t[n-1] + 3600 * t[n-2] + 86400 * t[n-3] }' |
     while read -r t up; do a=$(stat -f %a "/dev/$t" 2>/dev/null) && [ "$a" -gt $((now - up + 5)) ] && echo "$a"; done |
     sort -n | awk '{ n = $1 } END { print n + 0 }'
 }
@@ -381,7 +381,7 @@ worktrees)
   #   ● in use: a pane's cwd, a Claude session or its running subagent is inside it
   #   ✓ merged: its branch has a commit of its own and is in the main checkout's HEAD or origin/HEAD
   #   ○ neither
-  # and card_sync, the branch against its upstream as of the last fetch: "587 behind origin, 1 to push"
+  # and card_sync, the branch against its upstream as of the last fetch: "1 to push, 587 behind origin"
   stamp="$state/worktrees.stamp"
   [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 60 ] && exit 0
   : > "$stamp"
@@ -407,7 +407,7 @@ worktrees)
     # runs in, hence /dev/null.
     dir=$(printf '%s' "$panes" | jq -r --arg ws "$ws" '[.result.panes[] | select(.workspace_id == $ws) | .cwd][0] // empty')
     sync=$(git -C "${dir:-/dev/null}" rev-list --left-right --count 'HEAD...@{upstream}' 2>/dev/null |
-      awk '{ if ($2) s = $2 " behind origin"; if ($1) s = s (s ? ", " : "") $1 " to push"; print s }')
+      awk '{ if ($1) s = $1 " to push"; if ($2) s = s (s ? ", " : "") $2 " behind origin"; print s }')
     set -- --token "card_sync=$sync"
     k=1
     while [ $k -le 4 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$rows" | sed -n "${k}p")"; k=$((k + 1)); done

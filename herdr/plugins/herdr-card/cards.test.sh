@@ -87,4 +87,8 @@ got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").a
 want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=
 workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
+
+# a wide symbol takes two columns, so the tail of the row stays whole
+got=$(jq -L "$here" -nr 'include "text"; "↳ ✅✅ deploy and check the whole thing" | line(" · 12h05m +12") | "\(cols) \(.)"')
+if [ "$got" = '31 │ ↳ ✅✅ deploy a… · 12h05m +12' ]; then echo "ok   wide symbols"; else echo "FAIL wide symbols: $got"; fail=1; fi
 exit $fail
