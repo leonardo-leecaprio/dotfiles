@@ -31,21 +31,39 @@ block "$c" "$look"
 # minipaste: an image cannot be pasted through ssh, but Claude and Codex take the path of one.
 commands() { sed "s/@HOST@/$1/" <<'X'
 unalias mini minipaste 2>/dev/null
-# the herdr Mac's alerts, as notifications that bring Ghostty forward and open their agent when clicked; one
-# follower per computer, which ends with its link and starts again with mini
+# the herdr Mac's alerts, as notifications that bring Ghostty forward and open their agent when clicked. One follower
+# per computer: it follows again after a lost link while a mini runs here, and ends with the last one. It needs ssh
+# to log in with a key, as mini does to attach again.
 minialerts() {
   command -v terminal-notifier >/dev/null || return 0
   kill -0 "$(cat ~/.cache/herdr-alerts.pid 2>/dev/null)" 2>/dev/null && return 0
   mkdir -p ~/.cache
   setopt local_options no_monitor
-  ( ssh -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 @HOST@ 'tail -n 0 -F .local/state/herdr-card/alerts' 2>/dev/null |
-    while IFS='	' read -r pane title words; do
-      case "$pane" in "" | *[!A-Za-z0-9:_-]*) continue ;; esac
-      # with Ghostty in front the sidebar says it, as Ghostty keeps its own notifications back then
-      lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null | grep -q com.mitchellh.ghostty && continue
-      terminal-notifier -title "$title" -message "$words" -group "herdr-$pane" -activate com.mitchellh.ghostty \
-        -execute "ssh -o ConnectTimeout=10 @HOST@ \"zsh -lc 'herdr agent focus $pane'\"" >/dev/null 2>&1
-    done ) &
+  (
+    seen=0
+    while :; do
+      ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 @HOST@ \
+        'tail -n 0 -F .local/state/herdr-card/alerts' 2>/dev/null |
+        while IFS='	' read -r at pane title words; do
+          # a line it has shown comes again when the herdr Mac trims the file
+          case "$at" in "" | *[!0-9]*) continue ;; esac
+          case "$pane" in "" | *[!A-Za-z0-9:_-]*) continue ;; esac
+          [ "$at" -lt "$seen" ] && continue
+          [ "$at" -gt "$seen" ] && { seen=$at; shown=" "; }
+          case "$shown" in *" $pane "*) continue ;; esac
+          shown="$shown$pane "
+          # with Ghostty in front the sidebar says it, as Ghostty keeps its own notifications back then
+          lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null | grep -q com.mitchellh.ghostty && continue
+          # terminal-notifier takes a value that starts with [ ( { a quote or - for something else, unless escaped
+          case "$title" in [-\[\(\{\"\']*) title="\\$title" ;; esac
+          case "$words" in [-\[\(\{\"\']*) words="\\$words" ;; esac
+          terminal-notifier -title "$title" -message "$words" -group "herdr-$pane" -activate com.mitchellh.ghostty \
+            -execute "ssh -o BatchMode=yes -o ConnectTimeout=10 @HOST@ \"zsh -lc 'herdr agent focus $pane'\"" >/dev/null 2>&1
+        done
+      pgrep -f 'zsh -lc herdr' >/dev/null || break
+      sleep 5
+    done
+  ) &
   echo $! > ~/.cache/herdr-alerts.pid
 }
 mini() {

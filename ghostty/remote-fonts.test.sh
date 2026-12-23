@@ -27,16 +27,18 @@ zsh -c '. "$HOME/.zshrc"; minipaste' >/dev/null 2>&1; f=$(cat "$T/clip"); got="$
 if [ "$got" = "PNG umask 077; cat > $f " ] && [ "${f#/tmp/herdr-}" != "$f" ]; then echo "ok   minipaste"; else echo "FAIL minipaste: $got, clipboard: $f"; exit 1; fi
 rm "$T/clip"; : > "$T/noimage"; zsh -c '. "$HOME/.zshrc"; minipaste' >/dev/null 2>&1; [ -e "$T/clip" ] && { echo "FAIL minipaste without an image"; exit 1; }
 
-# with terminal-notifier: each alert line the herdr Mac sends becomes a notification that opens its agent, a line
-# that names no pane is dropped, and Ghostty's own notifications are turned off
+# with terminal-notifier: each alert line the herdr Mac sends becomes a notification that opens its agent; a line
+# that names no pane, or comes again after the herdr Mac trimmed the file, is dropped; a title that terminal-notifier
+# would read as something else is escaped; Ghostty's own notifications are turned off
 printf '#!/bin/sh\nfor a; do printf "%%s|" "$a"; done >> "%s/notes"; echo >> "%s/notes"\n' "$T" "$T" > "$T/bin/terminal-notifier"
-printf '#!/bin/sh\nprintf "w1:p2\\tPII 성능\\t끝났습니다\\nw1;x\\tbad\\tline\\n"\n' > "$T/bin/ssh"; printf '#!/bin/sh\n' > "$T/bin/lsappinfo"
+printf '#!/bin/sh\nprintf "1798000002\\tw1:p2\\tPII 성능\\t끝났습니다\\n1798000002\\tw1;x\\tbad\\tline\\n1798000001\\tw1:p3\\told\\tline\\n1798000002\\tw1:p2\\tPII 성능\\tagain\\n1798000003\\tw1:p3\\t[WIP] 배포\\t끝났습니다\\n"\n' > "$T/bin/ssh"; printf '#!/bin/sh\n' > "$T/bin/lsappinfo"
 chmod +x "$T/bin/terminal-notifier" "$T/bin/lsappinfo"; printf '#!/bin/sh\nsh -c "$2"\n' > "$T/bin/ssh.look"
 mv "$T/bin/ssh" "$T/bin/ssh.alerts"; mv "$T/bin/ssh.look" "$T/bin/ssh"; chmod +x "$T/bin/ssh" "$T/bin/ssh.alerts"; remote Light
 : > "$T/.zshrc"; sh "$here/remote-fonts.sh" me@mini >/dev/null; mv "$T/bin/ssh.alerts" "$T/bin/ssh"
 zsh -c '. "$HOME/.zshrc"; minialerts; wait' >/dev/null 2>&1; /bin/sleep 0.5
 got="$(cat "$T/notes" 2>/dev/null) $(grep -c '^desktop-notifications = false' "$T/config")"
-want='-title|PII 성능|-message|끝났습니다|-group|herdr-w1:p2|-activate|com.mitchellh.ghostty|-execute|ssh -o ConnectTimeout=10 me@mini "zsh -lc '"'"'herdr agent focus w1:p2'"'"'"| 1'
+want='-title|PII 성능|-message|끝났습니다|-group|herdr-w1:p2|-activate|com.mitchellh.ghostty|-execute|ssh -o BatchMode=yes -o ConnectTimeout=10 me@mini "zsh -lc '"'"'herdr agent focus w1:p2'"'"'"|
+-title|\[WIP] 배포|-message|끝났습니다|-group|herdr-w1:p3|-activate|com.mitchellh.ghostty|-execute|ssh -o BatchMode=yes -o ConnectTimeout=10 me@mini "zsh -lc '"'"'herdr agent focus w1:p3'"'"'"| 1'
 if [ "$got" = "$want" ]; then echo "ok   alerts"; else echo "FAIL alerts, want: $want"; echo "      got: $got"; exit 1; fi
 rm "$T/bin/terminal-notifier"; printf '#!/bin/sh\nsh -c "$2"\n' > "$T/bin/ssh"
 

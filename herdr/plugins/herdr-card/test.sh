@@ -263,11 +263,12 @@ cp "$T/herdr" "$T/herdr.keep"; A="$S/alerts"; rm -f "$A"
 stub herdr 'echo "{\"result\":{\"agent\":{\"pane_id\":\"p1\",\"agent\":\"claude\",\"agent_status\":\"$(cat "$T/st")\",\"focused\":$(cat "$T/fo"),\"terminal_title_stripped\":\"결제 tests\"}}}"'
 ev() { echo "$1" > "$T/st"; echo "${2:-false}" > "$T/fo"; HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$1\"}}" sh "$here/card.sh" alert; }
 ev working; ev done; ev idle; /bin/sleep 1.5
-echo '{"ask":"$ make"}' > "$S/ask-p1"; ev working; ev blocked; /bin/sleep 1.5; rm "$S/ask-p1"
+# a command with a backslash reaches the line as it is (echo in macOS sh would turn \n into a break)
+printf '%s\n' '{"ask":"$ make a\\nb"}' > "$S/ask-p1"; ev working; ev blocked; /bin/sleep 1.5; rm "$S/ask-p1"
 ev working; ev done true; /bin/sleep 1.5
 ev working; ev done; echo working > "$T/st"; /bin/sleep 1.5
-got=$(paste -sd'|' - < "$A" | tr '\t' '/'); mv "$T/herdr.keep" "$T/herdr"
-if [ "$got" = 'p1/결제 tests/끝났습니다|p1/결제 tests/답을 기다립니다 · $ make' ]; then echo "ok   alerts: $got"; else echo "FAIL alerts: $got"; fail=1; fi
+got=$(cut -f2- "$A" | paste -sd'|' - | tr '\t' '/'); got="$got $(cut -f1 "$A" | grep -cv '^[0-9]\{10\}$')"; mv "$T/herdr.keep" "$T/herdr"
+if [ "$got" = 'p1/결제 tests/끝났습니다|p1/결제 tests/답을 기다립니다 · $ make a\nb 0' ]; then echo "ok   alerts: $got"; else echo "FAIL alerts: $got"; fail=1; fi
 
 # a turn that ends with a question keeps it for the card; the next turn that does not, drops it
 c="$T/c.jsonl"; printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{}}]}}' \

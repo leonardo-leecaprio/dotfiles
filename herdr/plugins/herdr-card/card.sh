@@ -241,9 +241,9 @@ resets_in() {
 # say <agent json> <pane> <glue> -> the words of an alert: what the agent waits for, or that it has finished
 say() {
   case "$(printf '%s' "$1" | jq -r '.result.agent | .agent_status + " " + .agent')" in
-    "blocked claude") echo "답을 기다립니다$(jq -r --arg glue "$3" '$glue + .ask' "$state/ask-$2" 2>/dev/null)" ;;
-    blocked*) echo "답을 기다립니다" ;;
-    *) echo "끝났습니다" ;;
+    "blocked claude") printf '%s\n' "답을 기다립니다$(jq -r --arg glue "$3" '$glue + .ask' "$state/ask-$2" 2>/dev/null)" ;;
+    blocked*) printf '%s\n' "답을 기다립니다" ;;
+    *) printf '%s\n' "끝났습니다" ;;
   esac
 }
 
@@ -603,7 +603,7 @@ phone)
   ) >/dev/null 2>&1 &
   ;;
 alert)
-  # a line "<pane> TAB <title> TAB <words>" in $state/alerts, which a computer attached over ssh follows (remote-fonts.sh's
+  # a line "<epoch> TAB <pane> TAB <title> TAB <words>" in $state/alerts, which a computer attached over ssh follows (remote-fonts.sh's
   # mini) to show a notification that opens the agent when clicked: when an agent stops or waits after working, if
   # a second later it still does and its pane is not the one in focus, as herdr decides for its own toast
   pane=$(printf '%s' "$HERDR_PLUGIN_EVENT_JSON" | jq -r .data.pane_id)
@@ -621,9 +621,9 @@ alert)
       working*) : > "$m"; exit 0 ;;
       *" true" | "" | "null null") exit 0 ;;
     esac
-    printf '%s' "$agent" | jq -r --arg words "$(say "$agent" "$pane" " · ")" '.result.agent
-      | [.pane_id, (.terminal_title_stripped // "herdr"), $words] | map(gsub("[\t\r\n]"; " ")) | join("\t")' >> "$state/alerts"
-    # a follower reads only what comes after it started, so the file need not grow
+    printf '%s' "$agent" | jq -r --arg words "$(say "$agent" "$pane" " · ")" --arg now "$(date +%s)" '.result.agent
+      | [$now, .pane_id, (.terminal_title_stripped // "herdr"), $words] | map(gsub("[\t\r\n]"; " ")) | join("\t")' >> "$state/alerts"
+    # a follower reads only what comes after it started and skips a line it has seen, so the file need not grow
     [ "$(wc -c < "$state/alerts")" -lt 100000 ] || tail -n 50 "$state/alerts" | put "$state/alerts"
   ) >/dev/null 2>&1 &
   ;;
