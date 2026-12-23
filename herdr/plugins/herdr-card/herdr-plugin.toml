@@ -31,6 +31,23 @@ command = ["sh", "card.sh", "changed"]
 on = "pane.focused"
 command = ["sh", "card.sh", "cards"]
 
+# tab numbers on the cards and the order of the groups follow tabs and workspaces at once, not with the next refresh
+[[events]]
+on = "tab.closed"
+command = ["sh", "card.sh", "cards"]
+
+[[events]]
+on = "tab.moved"
+command = ["sh", "card.sh", "cards"]
+
+[[events]]
+on = "workspace.reordered"
+command = ["sh", "card.sh", "cards"]
+
+[[events]]
+on = "pane.closed"
+command = ["sh", "card.sh", "cards"]
+
 # prefix+t (card.sh todo-open): the focused agent's todo list, split under it
 [[panes]]
 id = "todo"
