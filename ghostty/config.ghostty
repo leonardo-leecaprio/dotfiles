@@ -57,12 +57,12 @@ font-codepoint-map = U+E1C0-U+E1C5=Herdr Agent Icons Max
 font-codepoint-map = U+E1B7-U+E1B7=Herdr Agent MiMo
 # END herdr-agent-usage font
 
-# The default font lacks ⎿ (U+23BF, Claude Code's result marker) and ⎇ (U+2387, herdr-card branch
-# marker); Ghostty's own fallback picked a CJK font and drew a Hanja-like glyph. Pin the block.
+# The default font lacks ⎿ (U+23BF, Claude Code's result marker); Ghostty's own fallback picked a CJK font and drew
+# a Hanja-like glyph. Pin the block, except herdr-card's branch mark ⌥ (U+2325) below: two cells wide in Apple Symbols.
 font-codepoint-map = U+2300-U+23FF=Apple Symbols
 
 # Pin Hangul and the card symbols to D2Coding: otherwise the fallback font depends on which glyph loads first.
-font-codepoint-map = U+21B3,U+21BB,U+25B0-U+25B1,U+2691,U+2714,U+3131-U+318E,U+AC00-U+D7A3=D2Coding
+font-codepoint-map = U+21B3,U+21BB,U+2325,U+25B0-U+25B1,U+2691,U+2714,U+3131-U+318E,U+AC00-U+D7A3=D2Coding
 
 # BEGIN look: Hanji Light, with the colours of herdr/config.toml. remote-fonts.sh copies this block too.
 theme = Zenbones Light
