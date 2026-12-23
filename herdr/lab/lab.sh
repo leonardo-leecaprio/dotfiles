@@ -119,10 +119,18 @@ t -f /dev/null new-session -d -s ui -x "$cols" -y "$rows" "env TERM=tmux-256colo
 t set -g status off; t set -g escape-time 0; t set -g window-size manual
 sleep 2
 sh "$HOME/.config/herdr/card/card.sh" cards; sh "$HOME/.config/herdr/card/card.sh" worktrees
-# drag the line between Spaces and Agents to ${SPLIT:-40}% of the height, as the README advises
-from=$(t capture-pane -p -t ui | cut -c1-35 | grep -n '^─\{30\}' | head -1 | cut -d: -f1)
-to=$((rows * ${SPLIT:-40} / 100))
-if [ -n "$from" ]; then
+# move the line between Spaces and Agents up until the last workspace row just fits, as the README advises. herdr
+# keeps it as a share of the height in client-shell/; a window that watches read-only blocks mouse keys, so write
+# that share and start the client again, and drag only on a first run, before the file exists
+screen=$(t capture-pane -p -t ui | cut -c1-35)
+from=$(printf '%s\n' "$screen" | grep -n '^─\{30\}' | head -1 | cut -d: -f1)
+last=$(printf '%s\n' "$screen" | sed -n "1,$((${from:-3} - 2))p" | grep -n '[^ ]' | tail -1 | cut -d: -f1)
+to=$(( ${last:-10} + 2 ))
+saved=$(ls "$HOME"/.local/state/herdr/client-shell/*.json 2>/dev/null | head -1)
+if [ -n "$saved" ]; then
+  printf '{\n  "sidebar_section_split": %s\n}\n' "$(awk "BEGIN { print ($to - 1) / $rows }")" > "$saved"
+  t respawn-pane -k -t ui "env TERM=tmux-256color HOME='$HOME' HERDR_SOCKET_PATH='$HERDR_SOCKET_PATH' COLORTERM=truecolor herdr"
+elif [ -n "$from" ]; then
   t send-keys -t ui -l "$(printf '\033[<0;10;%dM' "$from")"
   t send-keys -t ui -l "$(printf '\033[<32;10;%dM' "$to")"
   t send-keys -t ui -l "$(printf '\033[<0;10;%dm' "$to")"
