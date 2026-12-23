@@ -68,7 +68,7 @@ claude = [
   [{ token = "$card_where", fg = "#5d5445" }],
   [{ token = "$card_model", fg = "#574f42" }, { token = "$spin", fg = "#7f4410", bold = true, dim = false }],
   [{ token = "$card_todo", fg = "#7d4672" }],
-  [{ token = "$card_activity", fg = "#5d5445" }],
+  [{ token = "$card_activity", fg = "#5d5445", rules = [{ starts_with = "│ !", fg = "#a33f00" }] }],
   [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7a5a00" }, { token = "$card_ctx_hi", fg = "#a33f00" }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true }],
 ]
 codex = [
@@ -81,7 +81,7 @@ codex = [
   [{ token = "$card_where", fg = "#5d5445" }],
   [{ token = "$card_model", fg = "#574f42" }, { token = "$spin", fg = "#7f4410", bold = true, dim = false }],
   [{ token = "$card_todo", fg = "#7d4672" }],
-  [{ token = "$card_activity", fg = "#5d5445" }],
+  [{ token = "$card_activity", fg = "#5d5445", rules = [{ starts_with = "│ !", fg = "#a33f00" }] }],
   [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7a5a00" }, { token = "$card_ctx_hi", fg = "#a33f00" }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true }],
 ]
 

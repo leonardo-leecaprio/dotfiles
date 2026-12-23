@@ -213,7 +213,8 @@ if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; ec
 # with nothing running, 3m+ of silence in the transcript is told as such
 q4="$T/q.jsonl"; echo '{}' > "$q4"; touch -t "$(date -v-4M +%Y%m%d%H%M.%S)" "$q4"
 : > "$T/log"; hook session "{\"transcript_path\":\"$q4\"}"; got=$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')
-if [ "$got" = '│ ◷ no output · 4m' ]; then echo "ok   $got"; else echo "FAIL silence: $got"; fail=1; fi
+touch -t "$(date -v-12M +%Y%m%d%H%M.%S)" "$q4"; : > "$T/log"; hook session "{\"transcript_path\":\"$q4\"}"; got="$got|$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')"
+if [ "$got" = '│ ◷ no output · 4m|│ ! no output · 12m' ]; then echo "ok   $got"; else echo "FAIL silence: $got"; fail=1; fi
 
 # a question left from an earlier block goes once the agent is no longer blocked, unless it has only just come
 f="$S/ask-p1"; echo '{"ask":"$ old"}' > "$f"; touch -t "$(date -v-20S +%Y%m%d%H%M.%S)" "$f"
