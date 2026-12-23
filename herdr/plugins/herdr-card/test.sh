@@ -78,4 +78,14 @@ printf "$plan" completed >> "$T/s.jsonl"; status
 echo "{\"hook_event_name\":\"Stop\",\"transcript_path\":\"$T/s.jsonl\"}" | HERDR_PANE_ID=p1 sh "$here/card.sh" activity
 got="$(grep '^notification' "$T/all" "$T/log")$(tr -d '\033\007' < "$T/tty")"
 if [ -z "$got" ]; then echo "ok   no alert for a finished subagent, todo list or turn"; else echo "FAIL alerts: $got"; fail=1; fi
+
+# the quota of each window the account reports, "!" from 90%, on the top Claude card
+quota() {
+  : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"rate_limits\":$1}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_quota='
+  got=$(sed -n 's/.*--token card_quota=//p' "$T/log" | head -1)
+  if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
+}
+in2h=$(( $(date +%s) + 7890 )); in4d=$(( $(date +%s) + 385230 ))
+quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" 'quota 7d 38% ↻4d11h'
+quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m · !7d 93% ↻4d11h'
 exit $fail

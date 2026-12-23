@@ -193,13 +193,17 @@ claude-statusline)
     transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
     dir=$(printf '%s' "$input" | jq -r '.workspace.current_dir // .cwd // empty')
     (
-      # quota alarm on the card only at 90%+, so its row stays hidden otherwise
-      alarm=""
+      # the quota used in each window the account reports; "!" from 90% turns the row red. Two windows
+      # fill the 31 columns, so only a single one is labelled.
+      quota=""
       for w in five_hour:5h seven_day:7d; do
-        u=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*}.used_percentage // 0 | floor")
+        u=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*}.used_percentage // empty | floor")
+        [ -n "$u" ] || continue
         r=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*}.resets_at // empty")
-        [ "$u" -ge 90 ] && alarm="${alarm:+$alarm  }quota ${w#*:} $u%${r:+ ↻$(resets_in "$r")}"
+        [ "$u" -ge 90 ] && over="!" || over=""
+        quota="${quota:+$quota · }$over${w#*:} $u%${r:+ ↻$(resets_in "$r")}"
       done
+      case "$quota" in "" | *" · "*) ;; *) quota="quota $quota" ;; esac
       IFS='
 '
       # shellcheck disable=SC2046
@@ -217,7 +221,7 @@ claude-statusline)
       case "$todo" in *" done") todo="" ;; esac
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
       # the quota is the account's, so group shows it on one card only
-      printf '%s' "$alarm" > "$state/quota"
+      printf '%s' "$quota" > "$state/quota"
       # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
       act=""; [ "$(printf '%s' "$pane" | jq -r '.result.pane.agent_status')" = working ] && act=$(doing "$transcript" $((bg + shells)))
       # where the session and those subagents work now, read by the worktrees command; herdr's cwd for the
@@ -301,7 +305,7 @@ group)
     while IFS='	' read -r pane head group; do
       herdr pane report-metadata "$pane" --source user:card --token "card_head=$head" --token "card_group=$group" >/dev/null 2>&1
     done
-  # the quota alarm (written by claude-statusline) on the topmost Claude card only, cleared on the rest
+  # the quota (written by claude-statusline) on the topmost Claude card only, cleared on the rest
   printf '%s' "$panes" | jq -r --argjson order "${order:-[]}" --arg q "$(cat "$state/quota" 2>/dev/null)" '
     [.result.panes[] | select(.agent == "claude")]
     | (sort_by(.workspace_id as $w | [($order | indices($w)[0] // 999), (.tokens.card_head // "1"), (.tokens.rank // "9")]) | first.pane_id) as $top

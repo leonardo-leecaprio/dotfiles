@@ -61,8 +61,9 @@ nothing; if it stops, the row disappears within 30 s. `behind origin` and `to pu
 `git fetch`. A checkout nobody pulls, because the work happens in worktrees, stays behind; that is
 harmless.
 
-When Claude's 5h or 7d
-quota passes 90%, the card adds a red `quota 7d 93% ↻4d3h` row.
+The top Claude card
+also shows the account's quota, `quota 7d 38% ↻4d11h`, with the time until it resets. From 90% the row turns
+red and the window gets a `!`.
 
 Three plugins, no changes to herdr itself:
 
@@ -70,7 +71,7 @@ Three plugins, no changes to herdr itself:
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo marker and popup, command awaiting approval, 90%+ quota alarm, worktree rows, commits behind origin and to push, CPU / memory / free disk |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo marker and popup, command awaiting approval, account quota, worktree rows, commits behind origin and to push, CPU / memory / free disk |
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
 context, quota), the session transcript (background subagents launched and not yet reported back,
