@@ -252,6 +252,10 @@ Then quit Ghostty with Cmd+Q and open it again; the agents keep running. In a ne
 must point to `dotfiles/herdr/bin/herdr`. If it does not, put `export PATH="$HOME/.local/bin:$PATH"` at the end of
 `~/.zshrc`.
 
+After a `git pull` on the Mac that runs herdr, run step 4 again, and link herdr-card again in case its
+`herdr-plugin.toml` changed (linking twice is harmless): `herdr plugin link ~/dotfiles/herdr/plugins/herdr-card`.
+The cards pick up `card.sh` and `cards.jq` by themselves.
+
 A computer that attaches over ssh draws herdr with its own fonts. Without these it shows the brand icons as
 Chinese characters or ⑮ ⑯, and Hangul in a serif font. Run this there, with the address used for ssh, then quit
 and reopen Ghostty. `mini` can only attach again by itself when ssh logs in with a key. If ssh asks for a password,
