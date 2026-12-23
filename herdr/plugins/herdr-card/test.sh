@@ -1,6 +1,6 @@
 #!/bin/sh
 # test.sh: card.sh against stubbed iostat, vm_stat, sysctl, df, ps and herdr: the usage row at each colour
-# threshold, and which worktrees count as in use
+# threshold, the low-disk alert, and which worktrees count as in use
 here=$(cd "$(dirname "$0")" && pwd)
 export T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export HOME="$T" PATH="$T:$PATH"
@@ -40,6 +40,15 @@ check ' 76 24  0' 4 40 'card_cpu_mid=cpu 100% card_mem_crit=mem 72% card_disk_mi
 check '  4  4 92' 1 39 'card_cpu_n=cpu 8% card_mem_n=mem 72% card_disk_crit=39G free'
 # the other workspace gets the rule, and its usage tokens cleared in case it was first until now
 grep ' w2 .*--ttl-ms 30000 ' "$T/log" | grep -q ' card_cpu_n= .* card_disk_crit= --token card_rule=┄\{28\}$' || { echo "FAIL rule on w2: $(grep ' w2 ' "$T/log")"; fail=1; }
+
+# one alert on the way down, none while it hovers, armed again at 60 (the checks above end at 39: start afresh)
+rm -f "$T/.local/state/herdr-card/disk-low"; got=""
+for d in 40 39 38 45 39 60 59 37; do
+  : > "$T/tty"; CPU='  4  4 92' PRESSURE=1 DISK=$d sh "$here/card.sh" usage
+  got="$got$(tr -d '\033\007' < "$T/tty")"
+done
+want=']9;Disk low: 39G free]9;Disk low: 37G free'
+if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # in use: the session moved to /r/a, its running subagent works in /r/b/src. Claude has left pane p2,
 # so the directory it last reported there, /r/c, no longer counts.

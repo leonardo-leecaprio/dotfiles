@@ -408,6 +408,9 @@ usage)
   case "$(sysctl -n kern.memorystatus_vm_pressure_level)" in 4) mem_lv=crit ;; 2) mem_lv=mid ;; *) mem_lv=n ;; esac
   # under 40 GB free this Mac stops responding
   disk_lv=n; [ "$disk" -lt 60 ] && disk_lv=mid; [ "$disk" -lt 40 ] && disk_lv=crit
+  # one alert on the way down; back at 60 it is armed again, so free space hovering at 40 stays quiet
+  if [ $disk_lv = n ]; then rm -f "$state/disk-low"
+  elif [ $disk_lv = crit ] && [ ! -f "$state/disk-low" ]; then : > "$state/disk-low"; alert "Disk low" "${disk}G free"; fi
   IFS='
 '
   row=$(level_tokens cpu $cpu_lv "cpu $cpu%"; level_tokens mem $mem_lv "mem $mem%"; level_tokens disk $disk_lv "${disk}G free"; echo card_rule=)

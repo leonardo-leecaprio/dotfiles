@@ -54,7 +54,7 @@ cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor cou
 
 CPU turns yellow at 90%. Memory turns yellow or red when macOS reports memory pressure, whatever the
 percentage, because macOS fills memory on purpose. Free disk turns yellow under 60 GB and red under
-40 GB.
+40 GB; a `Disk low: 39G free` notification then shows once, and not again until 60 GB are free.
 
 herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config.toml` that prints
 nothing; if it stops, the row disappears within 30 s. `behind origin` and `to push` are as of the last
