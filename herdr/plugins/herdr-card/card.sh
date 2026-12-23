@@ -453,6 +453,7 @@ usage)
   ;;
 codex-session)
   # ponytail: Codex reports only at SessionStart, so a branch switched later shows on the next session
+  [ -z "$CLAUDECODE" ] || exit 0 # codex exec run by Claude: the card is Claude's
   dir=$(jq -r '.cwd // empty')
   cfg="$HOME/.codex/config.toml"
   model=$(sed -n 's/^model *= *"\(.*\)"/\1/p' "$cfg" | head -1)

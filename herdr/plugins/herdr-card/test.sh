@@ -133,6 +133,11 @@ if [ "$got" = "$want" ]; then echo "ok   an ended tool"; else echo "FAIL ended t
 hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_title='
 if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else echo "ok   a tool of another session is forgotten"; fi
 
+# Codex reports for its own card, but not when Claude runs codex exec in its pane
+mkdir -p "$T/.codex"; printf 'model = "gpt"\nmodel_reasoning_effort = "max"\n' > "$T/.codex/config.toml"; f="$T/.local/state/herdr-card/facts-p1"; before=$(cat "$f")
+export CLAUDECODE=1; hook codex-session '{"cwd":"/r"}'; got=$([ "$(cat "$f")" = "$before" ] && echo kept); unset CLAUDECODE; hook codex-session '{"cwd":"/r"}'; got="$got $(jq -r .model "$f")"
+if [ "$got" = 'kept gpt' ]; then echo "ok   codex in its own pane and inside Claude"; else echo "FAIL codex: $got"; fail=1; fi
+
 # herdr-agent-usage waits until the statusline closes its output, then kills its process group: the text must not
 # wait for a slow herdr, and the card must still come
 mv "$T/herdr" "$T/herdr.fast"; stub herdr 'sleep .4; exec "$T/herdr.fast" "$@"'; echo 'echo line' > "$T/.local/state/herdr-card/next-statusline"; : > "$T/log"
