@@ -162,6 +162,7 @@ got=$(perl -MTime::HiRes=time -e 'my $t = time; my $p = open(my $f, "-|") // die
 settle 'card_title='; got="$got $(grep -c 'card_title=' "$T/log")"
 if [ "$got" = 'in time line 1' ]; then echo "ok   the statusline does not wait for herdr"; else echo "FAIL statusline: $got"; fail=1; fi
 # updates that come while one is still being worked on: the last one counts
+stub herdr 'sleep .1; exec "$T/herdr.fast" "$@"'
 : > "$T/log"; for c in 34 51 62; do hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\",\"context_window\":{\"used_percentage\":$c}}" > /dev/null; done
 settle 'ctx 62%'; got=$(sed 's/ --token /\n/g' "$T/log" | grep -o '^card_ctx_[a-z]*=ctx [0-9]*' | tail -1); [ -e "$T/.local/state/herdr-card/busy-p1" ] && got="$got, busy file left"
 if [ "$got" = 'card_ctx_mid=ctx 62' ]; then echo "ok   the last of three quick updates"; else echo "FAIL last update: $got"; fail=1; fi
