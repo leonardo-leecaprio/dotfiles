@@ -62,7 +62,8 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
     | (if .pin == "0" and .agent == "claude" then $fact.ask // "" else "" end) as $ask
     | ($ask | if . == "" then [] else rows(4) | map(line) end) as $lines
     # the question a finished agent closed its turn with: it waits for an answer, though herdr calls it done
-    | (if .agent_status == "done" and .pin == "1" then $fact.said // "" else "" end | if . == "" then [] else rows(2) | map(line) end) as $said
+    | (if .agent_status == "done" and .pin == "1" and .agent == "claude" then $fact.said // "" else "" end
+        | if . == "" then [] else rows(2) | map(line) end) as $said
     | {
         # herdr's phone layout ignores the rows and lists this name after the tab and the state. It calls an agent
         # idle that finished while nobody was attached
@@ -77,7 +78,8 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
         card_cmd: ($lines[0] // ""), card_cmd2: ($lines[1] // ""), card_cmd3: ($lines[2] // ""), card_cmd4: ($lines[3] // ""),
         card_said: ($said[0] // ""), card_said2: ($said[1] // ""),
         # the branch, unless it is the main one, which the workspace's row in Spaces shows, or the question names it
-        card_where: (if $open and ($fact.branch // "" | IN("", "main", "master") | not) and ($ask | contains($fact.branch) | not)
+        card_where: (if $open and ($fact.branch // "" | IN("", "main", "master") | not)
+            and ($ask | split(" ") | map(sub("^[^/]*:|^origin/"; "")) | index($fact.branch) | not)
           then "⌥ " + $fact.branch | line else "" end),
         card_model: (if .agent_status == "working" and ($fact.model // "") != "" then
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line

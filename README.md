@@ -26,7 +26,7 @@ Each Claude or Codex agent shows as a card. Working agents are grouped by worksp
                                   (`↳ #11 WinDivert SNI … · 12m +1`), else a background shell (`& npm run build · 2m`);
                                   ↳2 and &1 count the subagents and shells that run beside it; `◷ no output · 4m` when
                                   nothing has run or come back for 3m+, `! no output · 12m` in orange from 10m
-  └ ⇧2 · 3m · ctx 36%            prefix+shift+2 goes to it (past the ninth card, its tab) · time in this state ·
+  └ ⇧2 · 3m · ctx 36%            prefix+shift+2 goes to it (past the ninth card, its tab, or its workspace outside a workspace group) · time in this state ·
                                   context used; from 75% in orange with a bar (`ctx 82% ▰▰▰▰▱`), from 90% in bold dark orange
   ✓ CI 캐시 고치기                 a finished card that nobody has opened yet; when its turn ended with a question,
   │ PR을 지금 열까요?              that question, in up to two rows: it waits for an answer, though herdr calls it done

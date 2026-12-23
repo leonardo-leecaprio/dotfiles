@@ -413,8 +413,11 @@ cards)
   # shellcheck disable=SC2046
   printf '%s' "$snapshot" |
     jq -cs '{snapshot: .[0].result.snapshot, facts: (reduce .[1:][] as $f ({}; .[$f.pane] += $f))}' - $(ls "$state" | sed -En "s#^(facts|ask|said)-#$state/&#p") |
-    jq -L "$here" -rf "$here/cards.jq" |
-    { : > "$state/spin.$$"
+    jq -L "$here" -rf "$here/cards.jq" > "$state/cards.$$"
+  # the turning titles first: a card that has just stopped must not get one more frame over the title it gets here
+  sed -n 's/^spin	[^	]*	//p' "$state/cards.$$" > "$state/spin.$$" && mv "$state/spin.$$" "$state/spin"
+  grep -v '^spin	' "$state/cards.$$" |
+    { rm -f "$state/cards.$$"
     while IFS= read -r line; do
       IFS='	'
       # shellcheck disable=SC2086
@@ -422,7 +425,6 @@ cards)
       IFS=' '
       kind=$1 id=$2; shift 2
       [ "$kind" = tab ] && { herdr tab rename "$id" "$1" >/dev/null 2>&1; continue; }
-      [ "$kind" = spin ] && { printf '%s\n' "$1" >> "$state/spin.$$"; continue; }
       # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
       # so set a view in the order of the groups, on every run: card_pos, each card's place as cards.jq counts it,
       # so the ⇧N on a card is the key that goes to it. Its label is the totals.
@@ -439,8 +441,7 @@ cards)
       done
       # kind: pane or workspace
       herdr "$kind" report-metadata "$id" --source user:card "$@" >/dev/null 2>&1
-    done
-    mv "$state/spin.$$" "$state/spin"; }
+    done; }
   ;;
 started)
   # herdr's server started: nothing that is there again has just finished (see phone)

@@ -117,6 +117,13 @@ got=$(printf '%s' "$input" | jq '.facts.p3.said = "PR을 지금 열까요, 아�
 got="$got/$(printf '%s' "$input" | jq '.facts.p3.said = "x?" | (.snapshot.agents[] | select(.pane_id == "p3").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -c 'card_said=.')"
 if [ "$got" = '│ PR을 지금 열까요, 아니면|│   테스트를 더 돌릴까요?/0' ]; then echo "ok   a closing question"; else echo "FAIL closing question: $got"; fail=1; fi
 
+# a Codex agent in a pane where a Claude session left a closing question shows none; a short branch such as "ui" keeps
+# its row unless the question names it as a word
+got=$(printf '%s' "$input" | jq '.facts.p3.said = "x?" | (.snapshot.agents[] | select(.pane_id == "p3").agent) = "codex"' | jq -L "$here" -rf "$here/cards.jq" | grep -c 'card_said=.')
+got="$got $(printf '%s' "$input" | jq '.facts.p4.branch = "ui" | .facts.p4.ask = "$ npm run build"' | jq -L "$here" -rf "$here/cards.jq" | grep -c '^pane	p4	.*card_where=│ ⌥ ui')"
+got="$got $(printf '%s' "$input" | jq '.facts.p4.branch = "ui" | .facts.p4.ask = "$ git push origin ui"' | jq -L "$here" -rf "$here/cards.jq" | grep -c '^pane	p4	.*card_where=│ ⌥ ui')"
+if [ "$got" = '0 1 0' ]; then echo "ok   Codex and short branches"; else echo "FAIL Codex and short branches: $got"; fail=1; fi
+
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
 want='view ×1 ✓1 ●1 ○3|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
