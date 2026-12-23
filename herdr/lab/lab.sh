@@ -99,7 +99,10 @@ $space=$ws"
   jq -cn --arg pane "$pane" --arg branch "$(x "$branch")" --arg model "$(x "$model")" --arg effort "$(x "$effort")" --arg plan "$(x "$plan")" \
     '{$pane, $branch, $model, $effort, $plan}' > "$st/facts-$pane"
   [ "$ask" = - ] || jq -cn --arg pane "$pane" --arg ask "$ask" '{$pane, $ask, by: [null, "Bash"], sub: false}' > "$st/ask-$pane"
-  set -- --token "card_activity=$(x "$act")" --token "card_bg=$(x "$bg")" --token "card_shell=$(x "$shell")"
+  # a row as card.sh cuts it: "│ " and the text, its tail after the last " · " kept whole
+  row() { x "$1" | jq -Rr -L "$here/../plugins/herdr-card" 'include "card-text"; ltrimstr("│ ") | split(" · ")
+    | if length > 1 then (.[:-1] | join(" · ")) as $h | (" · " + .[-1]) as $t | $h | line($t) else join("") | line end'; }
+  set -- --token "card_activity=$(row "$act")" --token "card_bg=$(row "$bg")" --token "card_shell=$(row "$shell")"
   # the context meter as card.sh draws it
   [ "$ctx" = - ] || sh -c '. "$1" >/dev/null 2>&1; ctx_tokens "$2"' _ "$here/../plugins/herdr-card/card.sh" "$ctx" > "$lab/ctx"
   [ "$ctx" = - ] || while IFS= read -r kv; do set -- "$@" --token "$kv"; done < "$lab/ctx"
