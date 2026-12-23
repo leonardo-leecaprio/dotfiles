@@ -15,7 +15,7 @@
 Each Claude or Codex agent shows as a card. Working agents are grouped by workspace:
 
 ```
-── EDR ───────────────────────   workspace, on its most urgent card
+── EDR 2 ─────────────────────   workspace and its number of cards, on its most urgent card
   ⠋ Ghostty에서 이미지 붙여넣기     state and session title: ⠋ working (it turns), × blocked (red), ✓ done (green), ○ idle
   │ $ git push origin feat/sta…   what waits for approval, a command or a tool (`Edit ~/x/y.rs`, `github: create_pr`), or
                                   `? …` for a question, in up to four rows, the later ones two columns in (only while blocked)
@@ -39,8 +39,9 @@ A finished agent nobody has looked at yet comes next, under `── finished ─
 (`prefix+m`); so does one you marked unread (`prefix+shift+m`), with a blue `●`. Then come the working agents by workspace, and last, under `── at rest ──`, every idle or settled agent,
 with its workspace on its last row. When the cards do not fit, the ones cut off are those that need nothing.
 herdr-agent-inbox sorts by urgency across workspaces, so `card.sh cards` sets a view with this order on every
-refresh. Its label, at the right of the `agents` head, counts the agents of each group (`×2 ✓1 ●4 ○2`: needs you,
-finished, working, at rest): a total larger than the cards in sight means some are further down.
+refresh. Its label, at the right of the `agents` head, is the number of agents (`9 total`), and each group's header
+counts its cards (`━━ needs you 2 ━━`): a total larger than the cards in sight means some are further down. herdr
+draws the label in one colour, so the counts that need their colours are on the group headers.
 
 The marks are those of GitHub's checks, which most people read at a glance: a red `×` waits for you, a green `✓`
 has finished, a yellow `●` is at work (on its own card the mark turns: `⠋`), a grey `○` is at rest. A blue `●` on a

@@ -14,8 +14,9 @@ active_row_bg = "#fffcf5"
 selection_bg = "#dcd0ba"
 surface0 = "#e2d8c5"
 surface1 = "#d3c7b0"
-# the scroll track and dividers: dark enough to see that cards go on below
-surface_dim = "#b8aa8f"
+# the line between the sidebar and the panes, and between Spaces and Agents: the colour of the sidebar, as
+# Ghostty's taller cells draw it as a dotted line and the sidebar's own colour already sets it apart
+surface_dim = "#ebe3d3"
 overlay0 = "#5d5445"
 overlay1 = "#574f42"
 text = "#2f2a22"

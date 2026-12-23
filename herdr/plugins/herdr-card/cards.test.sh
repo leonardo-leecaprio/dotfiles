@@ -34,24 +34,24 @@ draw() {
     done
   done | sed "s/$(printf '\356\206\240')/C/"
 }
-want='view ×1 ✓1 ●1 ○3
+want='view 6 total
 p2
-  ── at rest ─────────────────────
+  ── at rest 2 ───────────────────
   ○ 장바구니 속도…
   ⇧4 쇼핑몰 앱
 p1
-  ── 쇼핑몰 앱 ───────────────────
+  ── 쇼핑몰 앱 1 ─────────────────
   │ ⌥ feat/payment-retry
   │ C  Opus 5.6 · high
   │ ≡ 3/5 재시도 간격을 인자로…
   └ ⇧3
 spin p1 ⠋ 결제 재시도 테스트
 p3
-  ── finished ────────────────────
+  ── finished 1 ──────────────────
   ✓ 문서
   ⇧2 쇼핑몰 앱
 p4
-  ━━ needs you ━━━━━━━━━━━━━━━━━━━
+  ━━ needs you 1 ━━━━━━━━━━━━━━━━━
   × RSS 피드
   │ $ git push origin
   │   fix/rss-date
@@ -96,7 +96,7 @@ if [ "$got" = "$want" ]; then echo "ok   the names in the phone list"; else echo
 
 # when the agent stops, its open rows are cleared and it goes to the cards at rest, folded to one row with its workspace
 got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -E '^(pane	p1|workspace)' | tr '\t' '|')
-want='pane|p1|card_pin=3|card_group=── at rest ─────────────────────|card_title=○ 결제 재시도…|card_where=|card_model=|card_todo=|card_tag=⇧3 쇼핑몰 앱|card_last=
+want='pane|p1|card_pin=3|card_group=── at rest 3 ───────────────────|card_title=○ 결제 재시도…|card_where=|card_model=|card_todo=|card_tag=⇧3 쇼핑몰 앱|card_last=
 workspace|w1|card_work='
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 
@@ -126,7 +126,7 @@ if [ "$got" = '0 1 0' ]; then echo "ok   Codex and short branches"; else echo "F
 
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
-want='view ×1 ✓1 ●1 ○3|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
+want='view 6 total|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
 if [ "$got" = "$want" ]; then echo "ok   an agent without a tab"; else echo "FAIL no tab: $got"; fail=1; fi
 
 # a question takes up to four rows, the later ones two columns in, and breaks at a space where it can, else after a /

@@ -1,7 +1,7 @@
 # cards.jq: everything on screen that depends on more than one session: each card's place, state and folding,
 # the agents per state of a workspace, the names of the tabs. card.sh cards carries out what this prints.
 #   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask, said}}}
-#   out  view TAB <label>                                   the totals for the head of the Agents panel, every run
+#   out  view TAB <label>                                   the number of agents, for the head of the Agents panel, every run
 #        spin TAB <pane id> TAB <request>                    per working card, every run: the request that sets its
 #                                                            title, with @F@ where card.sh spin puts the turning mark
 #        pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
@@ -17,7 +17,6 @@ include "card-text";
 | def mark: if .agent_status == "blocked" then "×" elif .agent_status == "working" then "●"
     elif .agent_status == "done" and .tokens.flag != "⚑" or .tokens.flag == "●" then "✓" else "○" end;
 def counts: (map(mark) | group_by(.) | map({(.[0]): ((.[0]) + (length | tostring))}) | add // {});
-def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(" ");
 # U+2800 looks like a space, and herdr does not trim it. In a tab name it also marks the names given here: one the
 # user typed has none and stays.
 "⠀" as $blank
@@ -35,11 +34,15 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
 | (group_by(if .pin == "2" then .workspace_id elif .pin > "2" then "rest" else .pin end)
     # the top card of a group is the most urgent one, as herdr-agent-inbox ranks them; it carries the group's name
     | map(min_by([.pin, (.workspace_id as $w | if .pin == "2" then 0 else $order | index($w) end), .tokens.rank // "9"]).pane_id)) as $heads
+# the cards in each group, for its header
+| (group_by(if .pin == "2" then .workspace_id elif .pin > "2" then "rest" else .pin end)
+    | map({(.[0] | if .pin == "2" then .workspace_id elif .pin > "2" then "rest" else .pin end): length}) | add // {}) as $sizes
 # each card's place from the top, which herdr's view sorts by (card_pos) and prefix+shift+1..9 counts
 | (sort_by([.pin, (.workspace_id as $w | $order | index($w)), (.pane_id as $p | if $heads | index($p) then 0 else 1 end),
     .tokens.rank // "9", -(.state_change_seq // 0)]) | to_entries | map({(.value.pane_id): (.key + 1)}) | add // {}) as $pos
-# a total above cards that do not all fit says that some are below
-| ["view", ($in.snapshot.agents | marks | if . == "" then "by space" else . end)],
+# a total above cards that do not all fit says that some are below. herdr draws the label in one colour, so the counts
+# per state, which need theirs, are on the group headers
+| ["view", ($in.snapshot.agents | length | if . == 0 then "by space" else "\(.) total" end)],
   (.[]
     | . as $a
     | ($heads | index($a.pane_id) != null) as $head
@@ -71,8 +74,9 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
         card_pin: .pin,
         card_head: (if $head then "0" else "1" end),
         # only the group that waits has a heavy line
-        card_group: (if $head then {"0": ["━", "needs you"], "1": ["─", "finished"], "3": ["─", "at rest"], "4": ["─", "at rest"]}[.pin] // ["─", ($space | fit(24))] | . as [$l, $name]
-          | $l * 2 + " " + $name + " " | . + $l * ([32 - cols, 1] | max) else "" end),
+        card_group: (if $head then $sizes[if .pin == "2" then .workspace_id elif .pin > "2" then "rest" else .pin end] as $n
+          | {"0": ["━", "needs you"], "1": ["─", "finished"], "3": ["─", "at rest"], "4": ["─", "at rest"]}[.pin] // ["─", ($space | fit(21))]
+          | . as [$l, $name] | $l * 2 + " " + $name + " \($n) " | . + $l * ([32 - cols, 1] | max) else "" end),
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
         card_title: ($indent + ($icon[.agent_status] // (if .tokens.flag == "●" then "●" else "○" end)) + " " + $title),
         card_cmd: ($lines[0] // ""), card_cmd2: ($lines[1] // ""), card_cmd3: ($lines[2] // ""), card_cmd4: ($lines[3] // ""),
