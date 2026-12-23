@@ -106,6 +106,10 @@ if [ "$got" = 1 ]; then echo "ok   a folded card drops its activity"; else echo 
 got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p3").tokens.flag) = "⚑"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '|' | cut -d'|' -f4-)
 if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_last=└ 쇼핑몰 앱' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
 
+# an agent marked unread (●) waits under "finished" too, with a ● of its own
+got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p2").tokens.flag) = "●"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p2' | tr '\t' '|' | cut -d'|' -f4-)
+if [ "$got" = 'card_pin=1|card_head=1|card_title=⠀⠀● 장바구니 속도 개선|card_last=└ 쇼핑몰 앱' ]; then echo "ok   an unread card"; else echo "FAIL unread: $got"; fail=1; fi
+
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
 want='view ×1 ✓1 ◐1 ○2 ⚑1|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'

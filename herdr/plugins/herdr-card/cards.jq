@@ -21,12 +21,13 @@ include "card-text";
 | ($in.snapshot.workspaces | map(.workspace_id)) as $order
 | ($in.snapshot.workspaces | INDEX(.workspace_id)) as $spaces
 | ($in.snapshot.tabs | group_by(.workspace_id) | map(to_entries[] | .value + {place: (.key + 1)}) | INDEX(.tab_id)) as $tabs
-# the groups, top to bottom: agents that wait for an answer, finished ones nobody has looked at or settled, the
+# the groups, top to bottom: agents that wait for an answer, finished ones nobody has looked at or settled (or that
+# were marked unread, ●), the
 # working ones by workspace, then all at rest, idle before settled. When the cards do not fit, the ones that need
 # nothing are the ones cut off
 | [$in.snapshot.agents[] | select(.agent == "claude" or .agent == "codex")
     | . + {pin: (if .agent_status == "blocked" then "0" elif .agent_status == "working" then "2" elif .tokens.flag == "⚑" then "4"
-        elif .agent_status == "done" then "1" else "3" end)}]
+        elif .agent_status == "done" or .tokens.flag == "●" then "1" else "3" end)}]
 | (group_by(if .pin == "2" then .workspace_id elif .pin > "2" then "rest" else .pin end)
     # the top card of a group is the most urgent one, as herdr-agent-inbox ranks them; it carries the group's name
     | map(min_by([.pin, (.workspace_id as $w | if .pin == "2" then 0 else $order | index($w) end), .tokens.rank // "9"]).pane_id)) as $heads
@@ -56,7 +57,7 @@ include "card-text";
         card_group: (if $head then {"0": ["━", "needs you"], "1": ["─", "finished"], "3": ["─", "at rest"], "4": ["─", "at rest"]}[.pin] // ["─", ($space | fit(24))] | . as [$l, $name]
           | $l * 2 + " " + $name + " " | . + $l * ([32 - cols, 1] | max) else "" end),
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
-        card_title: ($indent + ($icon[.agent_status] // "○") + " " + $title),
+        card_title: ($indent + ($icon[.agent_status] // (if .tokens.flag == "●" then "●" else "○" end)) + " " + $title),
         card_cmd: ($lines[0] // ""), card_cmd2: ($lines[1] // ""), card_cmd3: ($lines[2] // ""), card_cmd4: ($lines[3] // ""),
         # the branch, unless it is the main one, which the workspace's row in Spaces shows, or the question names it
         card_where: (if $open and ($fact.branch // "" | IN("", "main", "master") | not) and ($ask | contains($fact.branch) | not)

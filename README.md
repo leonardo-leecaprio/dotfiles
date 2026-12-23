@@ -34,7 +34,7 @@ Each Claude or Codex agent shows as a card. Working agents are grouped by worksp
 
 An agent that waits for an answer moves to the top of the panel, under `━━ needs you ━━━`, whatever its workspace.
 A finished agent nobody has looked at yet comes next, under `── finished ──`, until you open it or settle it
-(`prefix+m`). Then come the working agents by workspace, and last, under `── at rest ──`, every idle or settled agent,
+(`prefix+m`); so does one you marked unread (`prefix+shift+m`), with a blue `●`. Then come the working agents by workspace, and last, under `── at rest ──`, every idle or settled agent,
 with its workspace on its last row. When the cards do not fit, the ones cut off are those that need nothing.
 herdr-agent-inbox sorts by urgency across workspaces, so `card.sh cards` sets a view with this order on every
 refresh. Its label, at the right of the `agents` head, counts all agents in the marks of the cards (`×2 ✓1 ◐4 ○2`):
