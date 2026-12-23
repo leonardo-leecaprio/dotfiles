@@ -46,6 +46,10 @@ check '  4  4 92' 1 39 'cpu 8% · mem 72% · 39G free!!'
 # no workspace carries it any more
 grep -q 'card_cpu\|card_rule' "$T/log" && { echo "FAIL usage still on a workspace: $(grep card_cpu "$T/log")"; fail=1; }
 
+# the turning mark starts again though the pid it left belongs to another process by now, as after a restart
+echo $$ > "$T/.local/state/herdr-card/spin.pid"; CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage; /bin/sleep .3
+if [ "$(cat "$T/.local/state/herdr-card/spin.pid")" != $$ ]; then echo "ok   spin starts past a stale pid"; else echo "FAIL spin not started past a stale pid"; fail=1; fi
+
 # one alert on the way down, none while it hovers, armed again at 60 (the checks above end at 39: start afresh)
 rm -f "$T/.local/state/herdr-card/disk-low"; got=""
 for d in 40 39 38 45 39 60 59 37; do
@@ -226,6 +230,13 @@ HERDR_PLUGIN_EVENT_JSON='{"data":{"pane_id":"p1","agent_status":"working"}}' sh 
 echo '{"ask":"$ new"}' > "$f"; HERDR_PLUGIN_EVENT_JSON='{"data":{"pane_id":"p1","agent_status":"idle"}}' sh "$here/card.sh" changed; got="$got$(ls "$f" 2>/dev/null | wc -l | tr -d ' ')"
 rm -f "$f"; if [ "$got" = '101' ]; then echo "ok   an old question goes"; else echo "FAIL old question: $got"; fail=1; fi
 
+# a background workflow is work under way: its summary takes the row in place of "no output", until it reports back
+wfl="$T/wf.jsonl"; printf '%s\n' '{"type":"user","message":{"content":[{"type":"tool_result","content":"Workflow launched in background. Task ID: wabc123\nSummary: Critique the sidebar\nTranscript dir: /x"}]}}' > "$wfl"
+touch -t "$(date -v-12M +%Y%m%d%H%M.%S)" "$wfl"; : > "$T/log"; hook session "{\"transcript_path\":\"$wfl\"}"; got=$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')
+printf '%s\n' '{"type":"user","message":{"content":"<task-notification>\n<task-id>wabc123</task-id>\n<summary>done</summary>"}}' >> "$wfl"; touch -t "$(date -v-12M +%Y%m%d%H%M.%S)" "$wfl"
+: > "$T/log"; hook session "{\"transcript_path\":\"$wfl\"}"; got="$got|$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')"
+if [ "$got" = '│ ↳ Critique the sidebar|│ ! no output · 12m' ]; then echo "ok   $got"; else echo "FAIL workflow: $got"; fail=1; fi
+
 # at rest the context shows only from 75%, as the card folds to its title row
 ctxs() { : > "$T/log"; ST=$1 hook session "{\"transcript_path\":\"$q4\",\"context_window\":{\"used_percentage\":$2}}"; sed 's/ --token /\n/g' "$T/log" | grep -o '^card_ctx_[a-z]*=.*[^ ]' | paste -sd',' -; }
 got="$(ctxs idle 58)|$(ctxs idle 82)|$(ctxs working 58)"
@@ -239,10 +250,14 @@ r '"File created successfully at: /f"'; u 1 completed; u 2 in_progress; u 3 dele
 hook session "{\"transcript_path\":\"$k\"}"; got=$(jq -r .plan "$S/facts-p1")
 if [ "$got" = '≡ 2/2 b c' ]; then echo "ok   tasks: $got"; else echo "FAIL tasks: $got"; fail=1; fi
 
-# a workspace in a linked worktree gets no worktree rows: its repo's workspace has them
-rm -f "$S/worktrees.stamp"; : > "$T/log"; W2=',"worktree":{"is_linked_worktree":true}' sh "$here/card.sh" worktrees
+# a workspace in a linked worktree gets no worktree rows while its repo's workspace is open to show them; with that
+# one closed it lists them itself
+main() { printf '{"is_linked_worktree":false,"path":"/r","branch":"main","open_workspace_id":%s}' "$1"; }
+rm -f "$S/worktrees.stamp"; : > "$T/log"; WTS="$(main '"w1"'),$WTS" W2=',"worktree":{"is_linked_worktree":true}' sh "$here/card.sh" worktrees
 got="$(grep -c ' w1 .*card_wt_more=+' "$T/log") $(grep -c ' w2 .*card_wt_1= --token card_wt_2= .*card_wt_more=$' "$T/log")"
-if [ "$got" = '1 1' ]; then echo "ok   a worktree workspace lists no worktrees"; else echo "FAIL worktree workspace: $got"; fail=1; fi
+rm -f "$S/worktrees.stamp"; : > "$T/log"; WTS="$(main null),$WTS" W2=',"worktree":{"is_linked_worktree":true}' sh "$here/card.sh" worktrees
+got="$got $(grep -c ' w2 .*card_wt_more=+' "$T/log")"
+if [ "$got" = '1 1 1' ]; then echo "ok   a worktree workspace lists no worktrees"; else echo "FAIL worktree workspace: $got"; fail=1; fi
 
 # the turning mark: each working card's request goes out with the next frame in place of @F@; a newer spin, or the end
 # of the server's socket, stops it

@@ -27,8 +27,11 @@ text() { prog=$1; shift; jq -L "$here" "include \"card-text\"; $prog" "$@"; }
 # put <file>: write stdin to it in one step, so nobody reads half of it
 put() { cat > "$state/new.$$" && mv "$state/new.$$" "$1"; }
 # spin_up: start card.sh spin unless it runs, in a process group of its own, so the end of the command that started it
-# does not end it
-spin_up() { kill -0 "$(cat "$state/spin.pid" 2>/dev/null)" 2>/dev/null || { set -m; (sh "$here/card.sh" spin >/dev/null 2>&1 &); set +m; }; }
+# does not end it. After a restart the pid in the file may be another process's
+spin_up() {
+  ps -p "$(cat "$state/spin.pid" 2>/dev/null)" -o command= 2>/dev/null | grep -q 'card\.sh spin' ||
+    { set -m; (sh "$here/card.sh" spin >/dev/null 2>&1 &); set +m; }
+}
 
 # what: a tool call in one line: the question it asks, a shell command without the folder changes and variables
 # before it, or the tool and what it works on ("Edit ~/r/m.rs", "github: create_pr"), with ~ for the home folder. ask: as
@@ -126,7 +129,14 @@ doing() {
 # scan <transcript> -> its lines that running_subagents, running_shells, shell_row and plan look for. A
 # transcript grows to tens of MB, and one pass of perl takes a fifth of the time of a grep -o.
 scan() {
-  LC_ALL=C perl -ne 'print if /<task-id>|Async agent launched successfully|Command running in background with ID: |"run_in_background":true|mcp__ccd_turn__update_plan|"name":"(TodoWrite|TaskUpdate)"|created successfully: /' "$1" 2>/dev/null
+  LC_ALL=C perl -ne 'print if /<task-id>|Async agent launched successfully|Workflow launched in background|Command running in background with ID: |"run_in_background":true|mcp__ccd_turn__update_plan|"name":"(TodoWrite|TaskUpdate)"|created successfully: /' "$1" 2>/dev/null
+}
+
+# running_workflows <scan> -> "↳ <summary>" per background workflow launched and not yet reported back: its
+# notification names its task id, whatever the outcome
+running_workflows() {
+  grep -o 'Workflow launched in background\. Task ID: [0-9a-z]*\\nSummary: [^"\\]*' "$1" | sed 's/.*Task ID: \([0-9a-z]*\)\\nSummary: /\1 /' |
+    while IFS=' ' read -r id summary; do grep -qF "<task-id>$id</task-id>" "$1" || printf '↳ %s\n' "$summary"; done
 }
 
 # running_subagents <transcript> <its scan> -> ids of background subagents launched and not yet reported back.
@@ -319,14 +329,18 @@ E
   [ "$(cat "$state/transcript-$HERDR_PANE_ID" 2>/dev/null)" = "$transcript" ] || rm -f "$state/run-$HERDR_PANE_ID" "$state/ask-$HERDR_PANE_ID"
   scan="$state/scan-$HERDR_PANE_ID"; scan "$transcript" > "$scan"
   ids=$(running_subagents "$transcript" "$scan")
-  bg=$(printf '%s' "$ids" | grep -c .)
+  # background workflows count with the subagents: their agents work while the main agent waits
+  wf=$(running_workflows "$scan")
+  bg=$(printf '%s\n%s' "$ids" "$wf" | grep -c .)
   sh_list=$(running_shells "$scan")
   shells=$(printf '%s' "$sh_list" | grep -c .)
   shrow=$(shell_row "$scan" "$sh_list")
   # one activity row: the main agent's tool (from 1m), else the first subagent, else the oldest shell; what runs
   # beside it as counts, "↳2 &1"
   more=""; [ "$shells" -gt 0 ] && more=" &$shells"
-  sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg" "$more")
+  if [ -n "$ids" ]; then sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg" "$more")
+  elif [ -n "$wf" ]; then sub=$(printf '%s\n' "$wf" | head -1 | text 'line($tail)' -Rr --arg tail "$([ "$bg" -gt 1 ] && echo " +$((bg - 1))")$more")
+  else sub=""; fi
   [ "$bg" -gt 0 ] && more=" ↳$bg$more"
   # the current step of the todo list while steps remain; the transcript path is kept for the todo popup
   todo=$(plan "$scan" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
@@ -394,13 +408,16 @@ todo-popup)
     # the pane folds the done steps before the current one into a line
     rows=$(stty size 2>/dev/null | cut -d' ' -f1)
     printf '%s\n' "$list" | awk -v e="$e" -v room=$(( ${rows:-40} - 7 )) -v total="$(printf '%s\n' "$list" | wc -l)" '
+      function fold() { if (done) { print "  " e "[38;2;107;97;82m✓ " done " steps done" e "[0m"; used++; done = 0 } }
       NR == 1 { print "  " e "[38;2;125;70;114m" $0 e "[0m\n"; next }
       /^✓/ && total - 1 > room && !seen { done++; next }
-      /^✓/ { print "  " e "[38;2;107;97;82m" $0 e "[0m"; next }
-      done { print "  " e "[38;2;107;97;82m✓ " done " steps done" e "[0m"; done = 0 }
-      /^▸/ { seen = 1; print "  " e "[1;38;2;127;68;16m" $0 e "[0m"; next }
-      { seen = 1; print "  " $0 }
-      END { if (done) print "  " e "[38;2;107;97;82m✓ " done " steps done" e "[0m" }'
+      { fold() }
+      # past the room, the rest is a count
+      cut || used >= room - 1 && used + total - NR + 1 > room { cut = 1; left++; next }
+      /^✓/ { print "  " e "[38;2;107;97;82m" $0 e "[0m"; used++; next }
+      /^▸/ { seen = 1; print "  " e "[1;38;2;127;68;16m" $0 e "[0m"; used++; next }
+      { seen = 1; print "  " $0; used++ }
+      END { fold(); if (left) print "  ○ " left " more" }'
   else
     echo "  이 세션에는 todo list가 없습니다."
   fi
@@ -492,11 +509,15 @@ worktrees)
   panes=$(herdr pane list 2>/dev/null) && [ -n "$panes" ] || exit 0 # keep the last good rows
   busy=$( { printf '%s' "$panes" | jq -r '.result.panes[] | .cwd, .foreground_cwd | values'
     for p in $(printf '%s' "$panes" | jq -r '.result.panes[] | select(.agent) | .pane_id'); do cat "$state/wt-$p" 2>/dev/null; done; } | sort -u)
-  # a workspace opened in a linked worktree sits under its repo's workspace, which lists the worktrees already
   for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces[] | .workspace_id + (if .worktree.is_linked_worktree then "-" else "" end)'); do
-    case "$ws" in *-) herdr workspace report-metadata "${ws%-}" --source user:card --token card_wt_1= --token card_wt_2= \
-      --token card_wt_3= --token card_wt_4= --token card_wt_more= >/dev/null 2>&1; continue ;; esac
-    list=$(herdr worktree list --workspace "$ws" 2>/dev/null)
+    list=$(herdr worktree list --workspace "${ws%-}" 2>/dev/null)
+    # a workspace opened in a linked worktree sits under its repo's workspace, which lists the worktrees already;
+    # with the repo's own workspace not open, it lists them itself
+    case "$ws" in *-) ws=${ws%-}
+      if printf '%s' "$list" | jq -e '[.result.worktrees[]? | select(.is_linked_worktree | not) | .open_workspace_id] | any(. != null)' >/dev/null 2>&1; then
+        herdr workspace report-metadata "$ws" --source user:card --token card_wt_1= --token card_wt_2= \
+          --token card_wt_3= --token card_wt_4= --token card_wt_more= >/dev/null 2>&1; continue
+      fi ;; esac
     root=$(printf '%s' "$list" | jq -r '.result.source.repo_root // empty')
     rows=$(printf '%s' "$list" | jq -r '.result.worktrees[]? | select(.is_linked_worktree and .open_workspace_id == null) | .path + "\t" + (.branch // (.path | split("/") | last))' |
       while IFS='	' read -r path branch; do
