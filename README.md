@@ -12,7 +12,7 @@
 
 ## herdr agent sidebar
 
-Each Claude or Codex agent shows as a card. Working agents are grouped by workspace:
+Each Claude or Codex agent shows as a card. Working and finished agents are grouped by workspace:
 
 ```
 ── EDR 2 ─────────────────────   workspace and its number of cards, on its most urgent card
@@ -20,31 +20,34 @@ Each Claude or Codex agent shows as a card. Working agents are grouped by worksp
   │ $ git push origin feat/sta…   what waits for approval, a command or a tool (`Edit ~/x/y.rs`, `github: create_pr`), or
                                   `? …` for a question, in up to four rows, the later ones two columns in (only while blocked)
   │ ⌥ feat/windivert-sni          git branch of the directory it works in, unless main (Spaces shows it) or named above
-  │ [icon] Opus 5.6 · high        model · effort
+  │ [icon] · Opus 5.6 · high      brand icon in its colour (Claude orange, Codex ink) · model · effort, or a violet
+                                  `ultracode` in its place while that mode is on
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
   │ ◷ Run the tests · 6m ↳2 &1    what it does: a tool it has run for 1m+, else its first running subagent
                                   (`↳ #11 WinDivert SNI … · 12m +1`), else a background shell (`& npm run build · 2m`);
                                   ↳2 and &1 count the subagents and shells that run beside it; `◷ no output · 4m` when
-                                  nothing has run or come back for 3m+, `! no output · 12m` in orange from 10m
-  └ ⇧2 · 3m · ctx 36%            prefix+shift+2 goes to it (past the ninth card, its tab, or its workspace outside a workspace group) · time in this state ·
-                                  context used; from 75% in orange with a bar (`ctx 82% ▰▰▰▰▱`), from 90% in bold dark orange
+                                  nothing has run or come back for 3m+, `! no output · 12m` in orange from 10m;
+                                  teal when it names a subagent or a background shell
+  └ 3m · ctx 36% ▰▰▱▱▱           its workspace, outside a workspace group · time in this state ·
+                                  context used: blue from 50%, orange from 75%, bold dark orange from 90%
   ✓ CI 캐시 고치기                 a finished card that nobody has opened yet; when its turn ended with a question,
   │ PR을 지금 열까요?              that question, in up to two rows: it waits for an answer, though herdr calls it done
-  ○ 매뉴얼 작성 · ⇧8 EDR          a card at rest folds to one row: its title, the key and its workspace; with a context
+  ○ 매뉴얼 작성                    an idle card folds to one row: its title, and under `at rest` its workspace; with a context
                                   of 75%+ it keeps its last row
 ```
 
 An agent that waits for an answer moves to the top of the panel, under `━━ needs you ━━━`, whatever its workspace.
-A finished agent nobody has looked at yet comes next, under `── finished ──`, until you open it or settle it
-(`prefix+m`); so does one you marked unread (`prefix+shift+m`), with a blue `●`. Then come the working agents by workspace, and last, under `── at rest ──`, every idle or settled agent,
-with its workspace on its last row. When the cards do not fit, the ones cut off are those that need nothing.
+Then come the workspaces. In each, a finished agent nobody has looked at yet is on top, until you open it or settle it
+(`prefix+m`); so is one you marked unread (`prefix+shift+m`), with a blue `●`. The working ones follow, then the idle ones. Last, under
+`── at rest ──`, comes every agent that is idle and was not used for two days (the last write to its Claude transcript;
+for Codex its time in state), or that you settled, with its workspace on its row. When the cards do not fit, the lowest ones are cut off.
 herdr-agent-inbox sorts by urgency across workspaces, so `card.sh cards` sets a view with this order on every
 refresh. Its label, at the right of the `agents` head, is the number of agents (`9 total`), and each group's header
 counts its cards (`━━ needs you 2 ━━`): a total larger than the cards in sight means some are further down. herdr
 draws the label in one colour, so the counts that need their colours are on the group headers.
 
 The marks are those of GitHub's checks, which most people read at a glance: a red `×` waits for you, a green `✓`
-has finished, a yellow `●` is at work (on its own card the mark turns: `⠋`), a grey `○` is at rest. A blue `●` on a
+has finished, a turning `⠋` is at work, a grey `○` is at rest. A blue `●` on a
 card is an agent marked unread.
 
 A tab that has only its number gets the session title after it, `3 매뉴얼 작성`, because herdr's alerts and tab bar
@@ -55,7 +58,7 @@ The activity row never calls a session stalled, since a long build or test is no
 runs (its subagents' tools are left out), or, with no tool, subagent or shell running, how long the transcript has
 been silent for 3m+, which can be long thinking or a hung API call.
 
-`herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort, context, quota), the
+`herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort, context), the
 session transcript (background subagents launched and not yet reported back, and the todo list replayed from
 Claude Code's `TaskCreate` and `TaskUpdate`, its older `TodoWrite`, or the Claude app's `update_plan`) and Claude's hooks (the tool at work, the command or question that waits). Each
 session records its own facts in `~/.local/state/herdr-card/`; `cards.jq` turns them and one herdr snapshot into
@@ -98,37 +101,32 @@ Delete `~/.config/herdr/phone` to stop.
 ### Spaces panel
 
 The panel shows each workspace with its agents that wait for you (red `×1`), have finished (green `✓1`) or are at
-work (yellow `●2`), each count in its own colour, and its branch, on one row; agents at rest are not counted there. Under it come the linked worktrees of its
+work (yellow `⠋2`, and the mark turns), each count in its own colour, and its branch, on one row; agents at rest are not counted there. Under it come the linked worktrees of its
 repo that are in use, by name. The others are counted, or named when only one is left. A worktree open as a
 workspace of its own shows under its repo's workspace instead:
 
 ```
-EDR · ×1 · ●2 · main ↑22 ↓587      its branch: 22 commits to push, and 587 on GitHub's main that this folder lacks
+[chip] 43% · [bar] 58% · [disk] 92G   CPU · memory used, as Activity Monitor counts it · free disk
+───────────────────────────────
+EDR · ×1 · ⠋2 · main ↑22 ↓587      its branch: 22 commits to push, and 587 on GitHub's main that this folder lacks
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
-  +8 more · ✓2                     the other worktrees; 2 are merged, their commits in the main checkout's HEAD or
+  +8 more · ✓2 · ctrl+b /          the other worktrees; 2 are merged, their commits in the main checkout's HEAD or
                                    origin/HEAD. A lone one shows by name: ✓ merged, ○ not merged or no commit yet
-TLR · ●3 · main
+TLR · ⠋3 · main
 ```
 
 The `↑` and `↓` counts are herdr's own and are as of the last `git fetch`. A checkout nobody pulls, because the work
 happens in worktrees, stays behind; that is harmless.
 
-This Mac's load and the account's Claude quota are at the right of the tab bar:
-
-```
-cpu 78% · mem 72% · 158G free · quota 7d 38% ↻4d11h      CPU · memory used, as Activity Monitor counts it · free disk ·
-                                                         the quota used, and when it resets
-```
-
-The tab bar shows no colour, so a `!` marks a warning and `!!` a danger. CPU gets `!` at 90%. Memory gets `!` or `!!`
-when macOS reports memory pressure, whatever the percentage, because macOS fills memory on purpose. Free disk gets `!`
-under 60 GB and `!!` under 40 GB; a `Disk low: 39G free` notification then shows once, and not again until 60 GB are
-free. A quota window gets a `!` in front from 90%. The quota is gone when no Claude session has reported for
-5 minutes.
+herdr has no panel of its own for this Mac's usage, so it is a workspace of its own named `mac`, first in the list,
+which `card.sh mac-space` makes. Close or rename it, and the usage is gone. The icons are in the Nerd Font that Ghostty brings along. CPU turns orange at 90%. Memory turns orange or red when
+macOS reports memory pressure, whatever the percentage, because macOS fills memory on purpose. Free disk turns orange
+under 60 GB and red under 40 GB; a `Disk low: 39G free` notification then shows once, and not again until 60 GB are
+free.
 
 herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config.toml` that prints nothing; it
-refreshes the cards and Spaces and writes the line, which a second entry shows. A line older than a minute is left
-out, so a stopped updater shows nothing rather than old numbers.
+refreshes the cards and Spaces. If it stops, the usage disappears within 30 s. It is not in the tab bar, because herdr
+drops everything at the right of a tab bar that is full of tabs.
 
 ### Plugins
 
@@ -139,7 +137,7 @@ Four plugins, no changes to herdr itself:
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font |
 | [Heeler](https://github.com/ZingerLittleBee/Heeler) | read and answer the agents from the iPhone |
-| `herdr-card` (here) | the turning mark, brand icon, tab label, model, effort, context, running subagents, todo row and list, command awaiting approval, account quota, worktree rows, CPU / memory / free disk |
+| `herdr-card` (here) | the turning mark, brand icon, tab label, model, effort, context, running subagents, todo row and list, command awaiting approval, worktree rows, CPU / memory / free disk |
 
 `card.sh spin` turns the mark in front of each working title: every 0.4 s it sends herdr one request per working
 card, straight to its socket with `nc` (about 2 ms of CPU each, measured), so six working cards cost about 3% of one
@@ -164,11 +162,12 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
 
 | Key | Does |
 |---|---|
-| `prefix+shift+1..9` | go to the card marked `⇧n` on its last row; `⇧1` is the one that waits for you, when any does |
+| `prefix+shift+1..9` | go to the n-th card from the top; the first is the one that waits for you, when any does |
 | `prefix+g` | go to any agent |
 | `prefix+.`, `prefix+,` | go to the next or the previous card, past the ninth too |
 | `prefix+o` | go to the agent of the alert on screen |
 | `prefix+t` | todo list of the focused agent, opened under it; any key closes it. Done steps fold into one line when the list is longer than the pane. A session that never made a todo list has none |
+| `prefix+/` | every worktree of the workspace in focus, which Spaces counts as `+8 more`, in a popup; any key closes it |
 | `prefix+m`, `prefix+shift+m` | settle the agent, mark it unread |
 | `prefix+i` | inbox popup |
 
@@ -245,7 +244,10 @@ cp ~/dotfiles/herdr/config.toml ~/.config/herdr/config.toml
 cp ~/dotfiles/ghostty/config.ghostty "$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
 herdr server reload-config
 
-# 5. Claude screen rules
+# 5. the workspace that shows this Mac's usage on top of Spaces
+sh ~/.config/herdr/card/card.sh mac-space
+
+# 6. Claude screen rules
 mkdir -p ~/.config/herdr/agent-detection
 ln -s ~/dotfiles/herdr/agent-detection/claude.toml ~/.config/herdr/agent-detection/claude.toml
 herdr server reload-agent-manifests

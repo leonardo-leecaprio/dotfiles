@@ -5,7 +5,7 @@ input=$(jq -n '
   def agent($p; $w; $t; $s; $rank; $title): {agent: "claude", pane_id: $p, workspace_id: $w, tab_id: $t, agent_status: $s, terminal_title_stripped: $title, tokens: {rank: $rank}};
   {facts: {
      p1: {branch: "feat/payment-retry", model: "Opus 5.6", effort: "high", plan: "≡ 3/5 재시도 간격을 인자로 바꾸고 테스트 추가"},
-     p2: {branch: "main", model: "Opus 5.6", effort: "xhigh"},
+     p2: {branch: "main", model: "Opus 5.6", effort: "xhigh", used: 1},
      p3: {branch: "docs/a-branch-name-that-does-not-fit", model: "Sonnet 5.6", effort: "medium", ask: "$ answered long ago"},
      p4: {ask: "$ git push origin fix/rss-date --force-with-lease && echo done now", branch: "fix/rss-date", model: "Opus 5.6", effort: "high", plan: "≡ 1/2 글"},
      gone: {branch: "x"}},
@@ -16,7 +16,7 @@ input=$(jq -n '
        {workspace_id: "w2", tab_id: "t7", label: "3⠀떠난 세션"}],
      agents: [
        agent("p2"; "w1"; "t2"; "idle"; "3"; "장바구니 속도 개선"),
-       agent("p1"; "w1"; "t1"; "working"; "2"; "결제 재시도 테스트"),
+       (agent("p1"; "w1"; "t1"; "working"; "2"; "결제 재시도 테스트") | .tokens.since = "3m"),
        agent("p3"; "w1"; "t3"; "done"; "2.5"; "문서"),
        agent("p4"; "w2"; "t4"; "blocked"; "0"; "RSS 피드"),
        (agent("p6"; "w2"; "t6"; "idle"; "3"; "사진 정리") | .tokens.flag = "⚑"),
@@ -27,9 +27,9 @@ draw() {
   printf '%s' "$1" | jq -L "$here" -rf "$here/cards.jq" | while IFS= read -r l; do
     case "$l" in view* | tab* | workspace*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
     # a working card's title, as card.sh spin sends it with its first mark
-    case "$l" in spin*) printf 'spin %s %s\n' "$(printf '%s\n' "$l" | cut -f2)" "$(printf '%s\n' "$l" | cut -f3 | jq -r .params.tokens.card_title | sed 's/@F@/⠋/')"; continue ;; esac
+    case "$l" in spin*) printf 'spin %s %s\n' "$(printf '%s\n' "$l" | cut -f2)" "$(printf '%s\n' "$l" | cut -f3 | jq -r '.params.tokens | .card_title // .card_work' | sed 's/@F@/⠋/')"; continue ;; esac
     printf '%s\n' "$l" | cut -f2
-    for k in card_group card_title card_tag card_said card_said2 card_cmd card_cmd2 card_cmd3 card_cmd4 card_where card_model card_todo card_last card_since; do
+    for k in card_group card_title card_tag card_said card_said2 card_cmd card_cmd2 card_cmd3 card_cmd4 card_where card_icon card_model card_ultra card_todo card_last card_since; do
       printf '%s\n' "$l" | tr '\t' '\n' | sed -n "s/^$k=\(..*\)/  \1/p"
     done
   done | sed "s/$(printf '\356\206\240')/C/"
@@ -37,19 +37,18 @@ draw() {
 want='view 6 total
 p2
   ── at rest 2 ───────────────────
-  ○ 장바구니 속도…
-  ⇧4 쇼핑몰 앱
+  ○ 장바구니 속도 개…
+  쇼핑몰 앱
 p1
-  ── 쇼핑몰 앱 1 ─────────────────
   │ ⌥ feat/payment-retry
-  │ C  Opus 5.6 · high
+  │ C
+  Opus 5.6 · high
   │ ≡ 3/5 재시도 간격을 인자로…
-  └ ⇧3
-spin p1 ⠋ 결제 재시도 테스트
+  └ 3m
+spin p1 ⠀⠀⠋ 결제 재시도 테스트
 p3
-  ── finished 1 ──────────────────
+  ── 쇼핑몰 앱 2 ─────────────────
   ✓ 문서
-  ⇧2 쇼핑몰 앱
 p4
   ━━ needs you 1 ━━━━━━━━━━━━━━━━━
   × RSS 피드
@@ -57,17 +56,18 @@ p4
   │   fix/rss-date
   │   --force-with-lease && echo
   │   done now
-  └ ⇧1 블로그
+  └ 블로그
 p6
   ⠀⠀○ 사진 정리
-  ⇧5 블로그
+  블로그
 tab t1 1⠀결제 재시도 테…
 tab t3 3⠀문서
 tab t4 1⠀RSS 피드
 tab t6 2⠀사진 정리
 tab t7 3
-workspace w1 card_done=✓1 card_work=●1
-workspace w2 card_wait=×1'
+workspace w1 card_name=쇼핑몰 앱 card_done=✓1
+spin w1 ⠋1
+workspace w2 card_name=블로그 card_wait=×1'
 got=$(draw "$input")
 if [ "$got" = "$want" ]; then echo "ok   cards"; else echo "FAIL cards"; printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"; fail=1; fi
 
@@ -88,15 +88,25 @@ same=$(printf '%s' "$long" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjs
 got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq" | grep -v '^view\|^spin')
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 
+# ultracode stands in place of the effort
+got=$(printf '%s' "$input" | jq '.facts.p1.ultra = "1"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p1' | tr '\t' '\n' | grep '^card_\(model\|ultra\)' | paste -sd'|' -)
+if [ "$got" = 'card_model=Opus 5.6|card_ultra=ultracode' ]; then echo "ok   ultracode"; else echo "FAIL ultracode: $got"; fail=1; fi
+
 # herdr's phone list shows only this name after the tab and the state. It calls an agent that finished while nobody
 # was attached idle, so the name says it; a waiting agent's name is what it asks
 got=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | sed -n 's/^display_agent=//p' | paste -sd'|' -)
 want='장바구니 속도 개선|결제 재시도 테스트|✓ 문서|$ git push origin fix/rss-date --force-with-lease && echo done now|사진 정리'
 if [ "$got" = "$want" ]; then echo "ok   the names in the phone list"; else echo "FAIL phone list: $got"; fail=1; fi
 
-# when the agent stops, its open rows are cleared and it goes to the cards at rest, folded to one row with its workspace
-got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -E '^(pane	p1|workspace)' | tr '\t' '|')
-want='pane|p1|card_pin=3|card_group=── at rest 3 ───────────────────|card_title=○ 결제 재시도…|card_where=|card_model=|card_todo=|card_tag=⇧3 쇼핑몰 앱|card_last=
+# an idle agent stays in its workspace, under the working ones, until nobody has used it for two days; Codex goes by its
+# time in state
+rest() { printf '%s' "$input" | jq "(.facts.p2.used) = $1 | (.snapshot.agents[0].tokens.since) = \"$2\"" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | sed -n '/^p2$/,/^pane$/s/^card_pin=//p'; }
+got="$(rest 'now - 170000' 9d) $(rest 'now - 173000' 1m) $(rest null 1d3h) $(rest null 2d) $(rest null 12d)"
+if [ "$got" = '2.5 3 2.5 3 3' ]; then echo "ok   at rest after two days"; else echo "FAIL two days: $got"; fail=1; fi
+
+# when the agent stops, its open rows are cleared and it folds to one row
+got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle" | .snapshot.workspaces[0].tokens.card_work = "⠙1"' | jq -L "$here" -rf "$here/cards.jq" | grep -E '^(pane	p1|workspace)' | tr '\t' '|')
+want='pane|p1|card_pin=2.5|card_title=⠀⠀○ 결제 재시도 테스트|card_where=|card_icon=|card_model=|card_todo=|card_last=
 workspace|w1|card_work='
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 
@@ -106,11 +116,11 @@ if [ "$got" = 1 ]; then echo "ok   a folded card drops its activity"; else echo 
 
 # a finished agent that was settled by hand goes to the cards at rest, after the idle ones
 got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p3").tokens.flag) = "⚑"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '|' | cut -d'|' -f4-)
-if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_pos=04|card_tag=⇧4 쇼핑몰 앱' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
+if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_pos=04|card_tag=쇼핑몰 앱' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
 
 # an agent marked unread (●) waits under "finished" too, with a ● of its own
 got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p2").tokens.flag) = "●"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p2' | tr '\t' '|' | cut -d'|' -f4-)
-if [ "$got" = 'card_pin=1|card_head=1|card_title=⠀⠀● 장바구니 속도…|card_pos=03|card_tag=⇧3 쇼핑몰 앱' ]; then echo "ok   an unread card"; else echo "FAIL unread: $got"; fail=1; fi
+if [ "$got" = 'card_pin=1|card_head=1|card_title=⠀⠀● 장바구니 속도 개선|card_pos=03' ]; then echo "ok   an unread card"; else echo "FAIL unread: $got"; fail=1; fi
 
 # a finished agent that closed its turn with a question shows it, in up to two rows; once it is looked at, no more
 got=$(printf '%s' "$input" | jq '.facts.p3.said = "PR을 지금 열까요, 아니면 테스트를 더 돌릴까요?"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '\n' | sed -n 's/^card_said2\{0,1\}=//p' | paste -sd'|' -)
@@ -126,7 +136,7 @@ if [ "$got" = '0 1 0' ]; then echo "ok   Codex and short branches"; else echo "F
 
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
-want='view 6 total|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
+want='view 6 total|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|spin w1|workspace w2'
 if [ "$got" = "$want" ]; then echo "ok   an agent without a tab"; else echo "FAIL no tab: $got"; fail=1; fi
 
 # a question takes up to four rows, the later ones two columns in, and breaks at a space where it can, else after a /

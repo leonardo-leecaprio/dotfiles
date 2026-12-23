@@ -48,6 +48,15 @@ command = ["sh", "card.sh", "cards"]
 on = "pane.closed"
 command = ["sh", "card.sh", "cards"]
 
+# the name of a workspace in Spaces comes from cards.jq
+[[events]]
+on = "workspace.created"
+command = ["sh", "card.sh", "cards"]
+
+[[events]]
+on = "workspace.renamed"
+command = ["sh", "card.sh", "cards"]
+
 # prefix+t (card.sh todo-open): the focused agent's todo list, split under it
 [[panes]]
 id = "todo"

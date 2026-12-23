@@ -21,7 +21,7 @@ stub ps 'echo "..$T/tty herdr"'
 wt() { printf '{"is_linked_worktree":true,"path":"/r/%s","branch":"feat/%s"}' "$1" "$1"; }
 WTS="$(wt a),$(wt b),$(wt c)"; export WTS
 stub herdr 'case "$1 $2" in
-"workspace list") echo "{\"result\":{\"workspaces\":[{\"workspace_id\":\"w1\"},{\"workspace_id\":\"w2\"$W2}]}}" ;;
+"workspace list") echo "{\"result\":{\"workspaces\":[{\"workspace_id\":\"w1\"},{\"workspace_id\":\"w2\",\"label\":\"mac\"$W2}]}}" ;;
 "pane list") echo "{\"result\":{\"panes\":[{\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"agent\":\"claude\",\"cwd\":\"/r\"},{\"pane_id\":\"p2\",\"workspace_id\":\"w1\",\"cwd\":\"/r\"}]}}" ;;
 "worktree list") echo "{\"result\":{\"source\":{\"repo_root\":\"/r\"},\"worktrees\":[$WTS]}}" ;;
 "pane get") echo "{\"result\":{\"pane\":{\"agent_status\":\"${ST:-working}\"}}}" ;;
@@ -31,20 +31,19 @@ esac'
 fail=0
 # running: the statusline's background part is still at work
 running() { [ -e "$T/.local/state/herdr-card/busy-p1" ]; }
-# check <iostat's us sy id> <pressure level> <free GB> <the line the tab bar shows>
+# check <iostat's us sy id> <pressure level> <free GB> <what the workspace mac gets, without the icons>
 check() {
   : > "$T/log"
   CPU=$1 PRESSURE=$2 DISK=$3 sh "$here/card.sh" usage
-  got=$(cat "$T/.local/state/herdr-card/stats")
+  got=$(grep ' w2 .*--ttl-ms 30000 ' "$T/log" | sed 's/ --token /\n/g' | grep '^card_\(cpu\|mem\|disk\).*=.' | sed 's/=[^ ]*  /=/' | paste -sd' ' -)
   if [ "$got" = "$4" ]; then echo "ok   $got"; else echo "FAIL want: $4"; echo "      got: $got"; fail=1; fi
 }
-check '  0  0100' 1 157 'cpu 0% · mem 72% · 157G free'
-check ' 80  9 11' 1 60 'cpu 89% · mem 72% · 60G free'
-check ' 80 10 10' 2 59 'cpu 90%! · mem 72%! · 59G free!'
-check ' 76 24  0' 4 40 'cpu 100%! · mem 72%!! · 40G free!'
-check '  4  4 92' 1 39 'cpu 8% · mem 72% · 39G free!!'
-# no workspace carries it any more
-grep -q 'card_cpu\|card_rule' "$T/log" && { echo "FAIL usage still on a workspace: $(grep card_cpu "$T/log")"; fail=1; }
+check '  0  0100' 1 157 'card_cpu_n=0% card_mem_n=72% card_disk_n=157G'
+check ' 80  9 11' 1 60 'card_cpu_n=89% card_mem_n=72% card_disk_n=60G'
+check ' 80 10 10' 2 59 'card_cpu_mid=90% card_mem_mid=72% card_disk_mid=59G'
+check ' 76 24  0' 4 40 'card_cpu_mid=100% card_mem_crit=72% card_disk_mid=40G'
+check '  4  4 92' 1 39 'card_cpu_n=8% card_mem_n=72% card_disk_crit=39G'
+if grep -q ' w1 .*card_cpu' "$T/log"; then echo "FAIL usage on w1"; fail=1; else echo "ok   no usage on another workspace"; fi
 
 # the turning mark starts again though the pid it left belongs to another process by now, as after a restart
 echo $$ > "$T/.local/state/herdr-card/spin.pid"; CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage; /bin/sleep .3
@@ -81,7 +80,7 @@ status() { : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\"
 # shellcheck disable=SC2059
 printf "$plan" in_progress >> "$T/s.jsonl"; status
 got=$(sed 's/ --token /\n/g' "$T/all" | grep -E '^card_(activity|todo|title)=.' | paste -sd';' -)
-got="$got;$(jq -r .params.tokens.card_title "$T/.local/state/herdr-card/spin")"
+got="$got;$(jq -r '.params.tokens.card_title // empty' "$T/.local/state/herdr-card/spin")"
 want='card_activity=│ ↳ x · 0m;card_todo=│ ≡ 1/1 a;@F@ a * b'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 echo '{"text":"<task-id>ab12</task-id> <summary>Agent x completed</summary>"}' >> "$T/s.jsonl"
@@ -90,24 +89,6 @@ printf "$plan" completed >> "$T/s.jsonl"; status
 echo "{\"hook_event_name\":\"Stop\",\"transcript_path\":\"$T/s.jsonl\"}" | HERDR_PANE_ID=p1 sh "$here/card.sh" activity
 got="$(grep '^notification' "$T/all" "$T/log")$(tr -d '\033\007' < "$T/tty")"
 if [ -z "$got" ]; then echo "ok   no alert for a finished subagent, todo list or turn"; else echo "FAIL alerts: $got"; fail=1; fi
-
-# the quota of each window the account reports, "!" from 90%, at the end of the usage line
-quota() {
-  : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"rate_limits\":$1}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_last='
-  CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage; got=$(sed -n 's/^cpu 8% · mem 72% · 99G free · //p' "$T/.local/state/herdr-card/stats")
-  if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
-}
-in2h=$(( $(date +%s) + 7915 )); in4d=$(( $(date +%s) + 386400 ))
-quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" 'quota 7d 38% ↻4d11h'
-quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m · !7d 93% ↻4d'
-# every session reports the numbers of its own last reply, so an idle one is behind, and a new one has none yet
-quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" '5h 42% ↻2h11m · !7d 93% ↻4d'
-quota '{}' '5h 42% ↻2h11m · !7d 93% ↻4d'
-# with no Claude session left to report, the number would stand still
-touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$T/.local/state/herdr-card/quota"; : > "$T/log"; CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage
-if grep -q 'card_quota=.*quota\|card_quota=5h' "$T/log"; then echo "FAIL old quota shown"; fail=1; else echo "ok   an old quota goes"; fi
-# a new window starts low
-quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10015))}}" '5h 3% ↻4h58m · !7d 93% ↻4d'
 
 # a tool that has run for a minute: its description, else its command without the leading cd
 act() {
@@ -211,10 +192,13 @@ for b in merged open; do g checkout "feat/$b"; g commit --allow-empty -m "$b"; d
 wt() { printf '{"is_linked_worktree":true,"path":"/w/%s","branch":"feat/%s"}' "$1" "$1"; }
 WTS="$(wt merged),$(wt open),$(wt fresh)"; sed -i '' "s#repo_root\\\\\":\\\\\"/r#repo_root\\\\\":\\\\\"$G#" "$T/herdr"; : > "$T/log"; sh "$here/card.sh" worktrees
 got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^card_wt_more=//p')
+# prefix+/ names them all
+pop=$(HERDR_ACTIVE_WORKSPACE_ID=w1 sh "$here/card.sh" wt-popup < /dev/null 2>/dev/null | grep -o '[●✓○] feat/[a-z]*' | paste -sd'|' -)
+if [ "$pop" = '○ feat/fresh|○ feat/open|✓ feat/merged' ]; then echo "ok   $pop"; else echo "FAIL worktree popup: $pop"; fail=1; fi
 # a worktree open as a workspace of its own shows there, not in this list
 WTS="$WTS,$(wt merged | sed 's/}$/,"open_workspace_id":"w9"}/')"; : > "$T/log"; rm -f "$S/worktrees.stamp"; sh "$here/card.sh" worktrees
 got="$got|$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^card_wt_more=//p')"
-want='+3 more · ✓1|+3 more · ✓1'
+want='+3 more · ✓1 · ctrl+b /|+3 more · ✓1 · ctrl+b /'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # with nothing running, 3m+ of silence in the transcript is told as such
@@ -237,10 +221,16 @@ printf '%s\n' '{"type":"user","message":{"content":"<task-notification>\n<task-i
 : > "$T/log"; hook session "{\"transcript_path\":\"$wfl\"}"; got="$got|$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')"
 if [ "$got" = '│ ↳ Critique the sidebar|│ ! no output · 12m' ]; then echo "ok   $got"; else echo "FAIL workflow: $got"; fail=1; fi
 
+# ultracode is on after its last note says so; a quoted note does not count
+u="$T/u.jsonl"; ultra() { hook session "{\"transcript_path\":\"$u\"}"; jq -r '.ultra' "$S/facts-p1"; }
+echo '{"type":"attachment","attachment":{"type":"ultra_effort_enter","reminderType":"full"}}' > "$u"; got=$(ultra)
+echo '{"type":"attachment","attachment":{"type":"ultra_effort_exit"}}' >> "$u"; echo '{"text":"\"type\":\"ultra_effort_enter\""}' >> "$u"; got="$got|$(ultra)"
+if [ "$got" = '1|' ]; then echo "ok   ultracode on and off"; else echo "FAIL ultracode: $got"; fail=1; fi
+
 # at rest the context shows only from 75%, as the card folds to its title row
 ctxs() { : > "$T/log"; ST=$1 hook session "{\"transcript_path\":\"$q4\",\"context_window\":{\"used_percentage\":$2}}"; sed 's/ --token /\n/g' "$T/log" | grep -o '^card_ctx_[a-z]*=.*[^ ]' | paste -sd',' -; }
 got="$(ctxs idle 58)|$(ctxs idle 82)|$(ctxs working 58)"
-if [ "$got" = '|card_ctx_hi=ctx 82% ▰▰▰▰▱|card_ctx_mid=ctx 58%' ]; then echo "ok   context at rest"; else echo "FAIL context at rest: $got"; fail=1; fi
+if [ "$got" = '|card_ctx_hi=ctx 82% ▰▰▰▰▱|card_ctx_mid=ctx 58% ▰▰▰▱▱' ]; then echo "ok   context at rest"; else echo "FAIL context at rest: $got"; fail=1; fi
 
 # the todo row of a Claude Code session: TaskCreate results name each task, TaskUpdate moves it on or deletes it
 k="$T/k.jsonl"; r() { printf '{"type":"user","message":{"content":[{"type":"tool_result","content":%s}]}}\n' "$1" >> "$k"; }

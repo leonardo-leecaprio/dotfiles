@@ -34,11 +34,9 @@ peach = "#8c3a12"
 sidebar_width = 36 # herdr-card: card-text.jq cuts its rows to this
 agent_panel_sort = "spaces"
 # herdr-card: the first entry prints nothing, so none shows; herdr only runs it every 10 s, one run at a time, to
-# refresh the cards and Spaces and write this Mac's usage and the quota, which the second entry shows. It is too
-# slow for the tab bar's timeout itself. A line a minute old is left out rather than shown stale.
+# refresh the cards and Spaces with this Mac's usage. A tab bar with many tabs drops all its entries, so it has no more
 tab_bar_right = [
   { type = "command", command = "sh ~/.config/herdr/card/card.sh usage", interval_seconds = 10, timeout_seconds = 8 },
-  { type = "command", command = "find ~/.local/state/herdr-card/stats -mmin -1 -exec cat {} +", interval_seconds = 10, timeout_seconds = 2 },
   { type = "zoom" }, { type = "datetime", format = "%m/%d %H:%M" },
 ]
 tab_bar_right_separator = " · "
@@ -59,11 +57,15 @@ row_gap = 0 # herdr-agent-usage
 
 [ui.sidebar.agents.rows_by_agent]
 # herdr-card: cards.jq writes the title and the rows under it, "│" and "└" draw the branch; card.sh spin turns the
-# mark in front of a working title. Only a title that wants you, × waiting or ✓ finished and not seen, is bold. The
-# activity row, what the agent does now, is the darkest; rows that seldom change are a lighter grey
+# mark in front of a working title. A working title is yellow, as its count in Spaces (the
+# colour without a rule, as the mark has ten frames); only a title at rest is not bold. The
+# activity row, what the agent does now, is the darkest, and teal when it names a subagent or a background shell; rows
+# that seldom change are a lighter grey, but the brand icon has its colour. The context goes grey, blue (50%, as
+# gold sinks into the paper), orange (75%), dark orange (90%); red is left to the agents that wait. herdr may dim a
+# token unless told not to
 claude = [
-  [{ token = "$card_group", fg = "#574f42", bold = true, rules = [{ starts_with = "━━ needs you", fg = "#a8233f" }, { starts_with = "── finished", fg = "#3f5c20" }] }],
-  [{ token = "$card_title", fg = "#2f2a22", bold = false, dim = false, rules = [{ starts_with = "×", fg = "#a8233f", bold = true }, { starts_with = "⠀⠀×", fg = "#a8233f", bold = true }, { starts_with = "✓", fg = "#3f5c20", bold = true }, { starts_with = "⠀⠀✓", fg = "#3f5c20", bold = true }, { starts_with = "●", fg = "#1f5877", bold = true }, { starts_with = "⠀⠀●", fg = "#1f5877", bold = true }, { starts_with = "○", fg = "#5d5445" }, { starts_with = "⠀⠀○", fg = "#5d5445" }] }, { token = "$card_tag", fg = "#6b6152" }],
+  [{ token = "$card_group", fg = "#574f42", bold = true, rules = [{ starts_with = "━━ needs you", fg = "#a8233f" }] }],
+  [{ token = "$card_title", fg = "#a87400", bold = true, dim = false, rules = [{ starts_with = "×", fg = "#a8233f", bold = true }, { starts_with = "⠀⠀×", fg = "#a8233f", bold = true }, { starts_with = "✓", fg = "#3f5c20", bold = true }, { starts_with = "⠀⠀✓", fg = "#3f5c20", bold = true }, { starts_with = "●", fg = "#1f5877", bold = true }, { starts_with = "⠀⠀●", fg = "#1f5877", bold = true }, { starts_with = "○", fg = "#5d5445", bold = false }, { starts_with = "⠀⠀○", fg = "#5d5445", bold = false }] }, { token = "$card_tag", fg = "#6b6152" }],
   [{ token = "$card_said", fg = "#433c31" }],
   [{ token = "$card_said2", fg = "#433c31" }],
   [{ token = "$card_cmd", fg = "#8a1d35" }],
@@ -71,14 +73,14 @@ claude = [
   [{ token = "$card_cmd3", fg = "#8a1d35" }],
   [{ token = "$card_cmd4", fg = "#8a1d35" }],
   [{ token = "$card_where", fg = "#6b6152" }],
-  [{ token = "$card_model", fg = "#6b6152" }],
+  [{ token = "$card_icon", fg = "#c15f3c", dim = false }, { token = "$card_model", fg = "#6b6152" }, { token = "$card_ultra", fg = "#6b3fa0", bold = true, dim = false }],
   [{ token = "$card_todo", fg = "#7d4672" }],
-  [{ token = "$card_activity", fg = "#433c31", rules = [{ starts_with = "│ !", fg = "#a33f00" }] }],
-  [{ token = "$card_last", fg = "#6b6152" }, { token = "$card_since", fg = "#6b6152" }, { token = "$card_ctx_n", fg = "#6b6152" }, { token = "$card_ctx_mid", fg = "#6b6152" }, { token = "$card_ctx_hi", fg = "#a33f00" }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true }],
+  [{ token = "$card_activity", fg = "#433c31", dim = false, rules = [{ starts_with = "│ !", fg = "#a33f00" }, { starts_with = "│ ↳", fg = "#185c57" }, { starts_with = "│ &", fg = "#185c57" }] }],
+  [{ token = "$card_last", fg = "#6b6152" }, { token = "$card_since", fg = "#6b6152" }, { token = "$card_ctx_n", fg = "#6b6152", dim = false }, { token = "$card_ctx_mid", fg = "#1f5877", bold = true, dim = false }, { token = "$card_ctx_hi", fg = "#a33f00", bold = true, dim = false }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true, dim = false }],
 ]
 codex = [
-  [{ token = "$card_group", fg = "#574f42", bold = true, rules = [{ starts_with = "━━ needs you", fg = "#a8233f" }, { starts_with = "── finished", fg = "#3f5c20" }] }],
-  [{ token = "$card_title", fg = "#2f2a22", bold = false, dim = false, rules = [{ starts_with = "×", fg = "#a8233f", bold = true }, { starts_with = "⠀⠀×", fg = "#a8233f", bold = true }, { starts_with = "✓", fg = "#3f5c20", bold = true }, { starts_with = "⠀⠀✓", fg = "#3f5c20", bold = true }, { starts_with = "●", fg = "#1f5877", bold = true }, { starts_with = "⠀⠀●", fg = "#1f5877", bold = true }, { starts_with = "○", fg = "#5d5445" }, { starts_with = "⠀⠀○", fg = "#5d5445" }] }, { token = "$card_tag", fg = "#6b6152" }],
+  [{ token = "$card_group", fg = "#574f42", bold = true, rules = [{ starts_with = "━━ needs you", fg = "#a8233f" }] }],
+  [{ token = "$card_title", fg = "#a87400", bold = true, dim = false, rules = [{ starts_with = "×", fg = "#a8233f", bold = true }, { starts_with = "⠀⠀×", fg = "#a8233f", bold = true }, { starts_with = "✓", fg = "#3f5c20", bold = true }, { starts_with = "⠀⠀✓", fg = "#3f5c20", bold = true }, { starts_with = "●", fg = "#1f5877", bold = true }, { starts_with = "⠀⠀●", fg = "#1f5877", bold = true }, { starts_with = "○", fg = "#5d5445", bold = false }, { starts_with = "⠀⠀○", fg = "#5d5445", bold = false }] }, { token = "$card_tag", fg = "#6b6152" }],
   [{ token = "$card_said", fg = "#433c31" }],
   [{ token = "$card_said2", fg = "#433c31" }],
   [{ token = "$card_cmd", fg = "#8a1d35" }],
@@ -86,10 +88,10 @@ codex = [
   [{ token = "$card_cmd3", fg = "#8a1d35" }],
   [{ token = "$card_cmd4", fg = "#8a1d35" }],
   [{ token = "$card_where", fg = "#6b6152" }],
-  [{ token = "$card_model", fg = "#6b6152" }],
+  [{ token = "$card_icon", fg = "#2f2a22", dim = false }, { token = "$card_model", fg = "#6b6152" }, { token = "$card_ultra", fg = "#6b3fa0", bold = true, dim = false }],
   [{ token = "$card_todo", fg = "#7d4672" }],
-  [{ token = "$card_activity", fg = "#433c31", rules = [{ starts_with = "│ !", fg = "#a33f00" }] }],
-  [{ token = "$card_last", fg = "#6b6152" }, { token = "$card_since", fg = "#6b6152" }, { token = "$card_ctx_n", fg = "#6b6152" }, { token = "$card_ctx_mid", fg = "#6b6152" }, { token = "$card_ctx_hi", fg = "#a33f00" }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true }],
+  [{ token = "$card_activity", fg = "#433c31", dim = false, rules = [{ starts_with = "│ !", fg = "#a33f00" }, { starts_with = "│ ↳", fg = "#185c57" }, { starts_with = "│ &", fg = "#185c57" }] }],
+  [{ token = "$card_last", fg = "#6b6152" }, { token = "$card_since", fg = "#6b6152" }, { token = "$card_ctx_n", fg = "#6b6152", dim = false }, { token = "$card_ctx_mid", fg = "#1f5877", bold = true, dim = false }, { token = "$card_ctx_hi", fg = "#a33f00", bold = true, dim = false }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true, dim = false }],
 ]
 
 [keys]
@@ -123,6 +125,15 @@ type = "shell"
 command = "sh ~/.config/herdr/card/card.sh todo-open"
 description = "open the focused agent's todo list"
 
+# herdr-card: what "+9 more" in Spaces stands for; herdr tells no plugin of a click on a sidebar row
+[[keys.command]]
+key = "prefix+slash"
+type = "popup"
+command = "sh ~/.config/herdr/card/card.sh wt-popup"
+description = "list every worktree of this workspace"
+width = 60
+height = 24
+
 # herdr-agent-inbox: settle (slides to the bottom), mark unread, inbox popup. The cards move a second later, once
 # herdr-agent-inbox has set the agent's flag
 [[keys.command]]
@@ -145,11 +156,16 @@ description = "open agent inbox popup"
 
 [ui.sidebar.spaces]
 rows = [
-  # herdr-card: the agents that wait for you (red ×), finished ones (green ✓) and those at work (yellow ●), in the
-  # marks of GitHub's checks; then the branch and herdr's own ahead and behind counts in one quiet colour, as a
+  # herdr-card, on the workspace "mac" only: CPU, memory and free disk, each with its icon and colour, orange when it
+  # runs short and red when it is urgent; a line
+  [{ token = "$card_cpu_n", fg = "#1f5877", dim = false }, { token = "$card_cpu_mid", fg = "#a33f00", bold = true, dim = false },
+    { token = "$card_mem_n", fg = "#7d4672", dim = false }, { token = "$card_mem_mid", fg = "#a33f00", bold = true, dim = false }, { token = "$card_mem_crit", fg = "#a8233f", bold = true, dim = false },
+    { token = "$card_disk_n", fg = "#185c57", dim = false }, { token = "$card_disk_mid", fg = "#a33f00", bold = true, dim = false }, { token = "$card_disk_crit", fg = "#a8233f", bold = true, dim = false }],
+  [{ token = "$card_rule", fg = "#c9bca3" }],
+  # herdr-card: the agents that wait for you (red ×), finished ones (green ✓) and those at work (⠋); then the branch and herdr's own ahead and behind counts in one quiet colour, as a
   # checkout that stays behind is harmless. A long row loses its end, the ↓ count, first
-  ["workspace", { token = "$card_wait", fg = "#a8233f", bold = true }, { token = "$card_done", fg = "#3f5c20", bold = true },
-    { token = "$card_work", fg = "#7a5a00", bold = true }, "branch", { token = "git_status", fg = "#5d5445" }],
+  [{ token = "$card_name", fg = "#2f2a22", bold = true, dim = false }, { token = "$card_wait", fg = "#a8233f", bold = true }, { token = "$card_done", fg = "#3f5c20", bold = true },
+    { token = "$card_work", fg = "#a87400", bold = true, dim = false }, "branch", { token = "git_status", fg = "#5d5445" }],
   # herdr-card: linked worktrees in use (●), then the others counted, or one by name (✓ merged, ○ not)
   [{ token = "$card_wt_1", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_2", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],

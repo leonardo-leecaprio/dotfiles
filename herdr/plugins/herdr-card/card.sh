@@ -6,11 +6,13 @@
 #
 #   card.sh claude-statusline        Claude statusLine: report (card.sh session), then run the statusline it replaced
 #   card.sh tool | ask | activity    Claude PreToolUse / PermissionRequest+Elicitation / PostToolUse+Stop+Interrupt hooks
+#   card.sh wt-popup                 prefix+/: every worktree of the workspace in focus, in a popup
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events, usage)
 #   card.sh worktrees [--throttle]   the worktrees in use of each workspace, and a count of the rest, for the Spaces panel (statusline, plugin events, usage)
 #   card.sh spin                     the turning mark in front of each working card's title (started with herdr; usage restarts it)
-#   card.sh usage                    this Mac's CPU, memory and free disk, and the quota, as the line the tab bar shows (config.toml, every 10 s)
+#   card.sh usage                    this Mac's CPU, memory and free disk, on top of the Spaces panel (config.toml, every 10 s)
+#   card.sh mac-space                make the workspace that shows it, once per machine
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh phone-setup <Bark URL>   pair the iPhone: store its key, send a first alert
 #   card.sh started                  herdr's server started (plugin startup)
@@ -45,10 +47,8 @@ what='def what: ((.tool_input.questions[0]?.question? // .message | strings | "?
   | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ");
   def ask: what | if length > 120 then .[0:119] + "…" else . end;'
 
-# meter <used percent> -> "ctx 27%" | "ctx 82% ▰▰▰▰▱": the bar only from 75%, where the session nears its compaction
-# and should catch the eye; a row that runs out of room loses the bar first
+# meter <used percent> -> "ctx 27% ▰▱▱▱▱"; a row that runs out of room loses the bar first
 meter() {
-  [ "$1" -ge 75 ] || { printf 'ctx %s%%' "$1"; return; }
   n=$(( ($1 * 5 + 50) / 100 )); [ "$n" -gt 5 ] && n=5
   bar=""; i=0
   while [ $i -lt 5 ]; do
@@ -88,9 +88,9 @@ branch() {
   printf '%s' "$b"
 }
 
-# facts <branch> <model> <effort> <plan>: what cards.jq needs to know about this session
+# facts <branch> <model> <effort> <plan> [ultra]: what cards.jq needs to know about this session
 facts() {
-  jq -cn '$ARGS.positional as [$pane, $branch, $model, $effort, $plan] | {$pane, $branch, $model, $effort, $plan}' \
+  jq -cn '$ARGS.positional as [$pane, $branch, $model, $effort, $plan, $ultra] | {$pane, $branch, $model, $effort, $plan, $ultra}' \
     --args "$HERDR_PANE_ID" "$@" | put "$state/facts-$HERDR_PANE_ID"
 }
 
@@ -129,7 +129,7 @@ doing() {
 # scan <transcript> -> its lines that running_subagents, running_shells, shell_row and plan look for. A
 # transcript grows to tens of MB, and one pass of perl takes a fifth of the time of a grep -o.
 scan() {
-  LC_ALL=C perl -ne 'print if /<task-id>|Async agent launched successfully|Workflow launched in background|Command running in background with ID: |"run_in_background":true|mcp__ccd_turn__update_plan|"name":"(TodoWrite|TaskUpdate)"|created successfully: /' "$1" 2>/dev/null
+  LC_ALL=C perl -ne 'print if /<task-id>|Async agent launched successfully|Workflow launched in background|Command running in background with ID: |"run_in_background":true|mcp__ccd_turn__update_plan|"name":"(TodoWrite|TaskUpdate)"|created successfully: |"type":"ultra_effort_e/' "$1" 2>/dev/null
 }
 
 # running_workflows <scan> -> "↳ <summary>" per background workflow launched and not yet reported back: its
@@ -220,6 +220,27 @@ plan() {
       (.[] | ({completed: "✓", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
 }
 
+# busy_dirs <pane list> -> the directories where a pane, a Claude session or its running subagent is
+busy_dirs() {
+  { printf '%s' "$1" | jq -r '.result.panes[] | .cwd, .foreground_cwd | values'
+    for p in $(printf '%s' "$1" | jq -r '.result.panes[] | select(.agent) | .pane_id'); do cat "$state/wt-$p" 2>/dev/null; done; } | sort -u
+}
+
+# wt_rows <worktree list> <busy dirs> -> "● | ✓ | ○ <branch>" per linked worktree that is not open as a workspace of its
+# own: in use, merged, neither, in that order (see worktrees). Splits on newlines, so set IFS to one first
+wt_rows() {
+  root=$(printf '%s' "$1" | jq -r '.result.source.repo_root // empty')
+  printf '%s' "$1" | jq -r '.result.worktrees[]? | select(.is_linked_worktree and .open_workspace_id == null) | .path + "\t" + (.branch // (.path | split("/") | last))' |
+    while IFS='	' read -r path branch; do
+      m="1 ○"
+      # a branch just created from HEAD is in HEAD too; its reflog shows whether it ever moved past "branch: Created"
+      if git -C "$root" reflog show --format=%gs "refs/heads/$branch" -- 2>/dev/null | grep -qv '^branch: Created' &&
+        { git -C "$root" merge-base --is-ancestor "$branch" HEAD 2>/dev/null || git -C "$root" merge-base --is-ancestor "$branch" origin/HEAD 2>/dev/null; }; then m="2 ✓"; fi
+      for b in $2; do case "$b" in ("$path" | "$path"/*) m="0 ●" ;; esac; done
+      echo "$m $branch"
+    done | sort | cut -c3-
+}
+
 # push <title> <body> <id>: an alert on the iPhone, through the Bark app; it replaces an earlier one with that id,
 # so one that is sent twice shows once. Encrypted here with the secret typed
 # into the app, so neither Bark's server nor Apple can read it. $phone holds the app's URL and the secret.
@@ -240,12 +261,6 @@ last_input() {
   ps -axo tty=,etime=,command= | awk '$1 != "??" && $3 ~ /(^|\/)herdr$/ && $4 !~ /^(agent|terminal)$/ { n = split($2, t, /[-:]/); print $1, t[n] + 60 * t[n-1] + 3600 * t[n-2] + 86400 * t[n-3] }' |
     while read -r t up; do a=$(stat -f %a "/dev/$t" 2>/dev/null) && [ "$a" -gt $((now - up + 5)) ] && echo "$a"; done |
     sort -n | awk '{ n = $1 } END { print n + 0 }'
-}
-
-# resets_in <epoch> -> 2h11m | 4d3h
-resets_in() {
-  d=$(( $1 - $(date +%s) )); [ "$d" -lt 0 ] && d=0
-  if [ "$d" -ge 86400 ]; then echo "$((d / 86400))d$((d % 86400 / 3600))h"; else echo "$((d / 3600))h$((d % 3600 / 60))m"; fi
 }
 
 # say <agent json> <pane> <glue> -> the words of an alert: what the agent waits for, or that it has finished
@@ -301,26 +316,6 @@ session)
   { read -r model; read -r effort; read -r ctx; read -r transcript; read -r dir; } <<E
 $(printf '%s' "$input" | jq -r '.model.display_name // "", .effort.level // "", (.context_window.used_percentage // 0 | floor), .transcript_path // "", .workspace.current_dir // .cwd // ""')
 E
-  # the quota used in each window the account reports; "!" from 90% turns the row red. A session only
-  # knows the numbers of its own last reply, so keep the newest of all sessions in quota-5h and -7d: the
-  # latest window, and within it the highest use, which only grows until the reset.
-  quota=""
-  for w in five_hour:5h seven_day:7d; do
-    f="$state/quota-${w#*:}"
-    read -r u r 2>/dev/null < "$f" || { u=0; r=0; }
-    new=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*} | select(.used_percentage and .resets_at) | \"\(.used_percentage | floor) \(.resets_at | floor)\"")
-    if [ -n "$new" ]; then
-      later=$(( ${new#* } - r ))
-      if [ $later -gt 3600 ] || { [ $later -ge -3600 ] && [ "${new% *}" -gt "$u" ]; }; then
-        u=${new% *} r=${new#* }; echo "$new" | put "$f"
-      fi
-    fi
-    [ "$r" -gt "$(date +%s)" ] || continue
-    [ "$u" -ge 90 ] && over="!" || over=""
-    quota="${quota:+$quota · }$over${w#*:} $u% ↻$(resets_in "$r")"
-  done
-  # two windows only fit without their label and the hours after the days
-  case "$quota" in "") ;; *h\ *d\ *) quota=$(printf '%s' "$quota" | sed 's/\(↻[0-9]*d\)[0-9]*h/\1/') ;; *) quota="quota $quota" ;; esac
   IFS='
 '
   # shellcheck disable=SC2046
@@ -344,10 +339,11 @@ E
   [ "$bg" -gt 0 ] && more=" ↳$bg$more"
   # the current step of the todo list while steps remain; the transcript path is kept for the todo popup
   todo=$(plan "$scan" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
+  # ultracode: Claude Code notes in the transcript when it goes on and off, and the last note counts. A quoted note has
+  # its quotes escaped, so it does not match
+  ultra=$(grep -o '"type":"ultra_effort_e[a-z]*"' "$scan" | tail -1); case "$ultra" in *enter*) ultra=1 ;; *) ultra="" ;; esac
   rm -f "$scan"
   printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
-  # shown by usage
-  printf '%s' "$quota" | put "$state/quota"
   # the activity row, only while herdr shows the pane working: a tool cut off by Esc then reads idle, and a card at
   # rest gets no more updates, so its row would freeze
   act=""; [ "$status" = working ] && { act=$(doing "$transcript" $((bg + shells)) "$more"); act=${act:-${sub:-$shrow}}; }
@@ -355,7 +351,7 @@ E
   # pane stays where Claude was started
   # shellcheck disable=SC2046
   printf '%s\n' "$dir" $(for id in $ids; do tail -n 20 "${transcript%.jsonl}/subagents/agent-$id.jsonl" 2>/dev/null | grep -o '"cwd":"[^"]*"' | tail -1 | cut -d'"' -f4; done) > "$state/wt-$HERDR_PANE_ID"
-  facts "$(branch "$dir")" "${model% (*}" "$effort" "$todo"
+  facts "$(branch "$dir")" "${model% (*}" "$effort" "$todo" "$ultra"
   # at rest only a context of 75%+ shows: the card folds to its title row
   case "$status" in working | blocked) ctxt=$(ctx_tokens "$ctx") ;; *) [ "$ctx" -ge 75 ] && ctxt=$(ctx_tokens "$ctx") || ctxt=$(level_tokens ctx) ;; esac
   publish $ctxt "card_activity=$act"
@@ -424,11 +420,29 @@ todo-popup)
   printf '\n  %s[2m아무 키나 누르면 닫힙니다%s[0m' "$e" "$e"
   stty raw -echo 2>/dev/null; dd bs=1 count=1 >/dev/null 2>&1; stty sane 2>/dev/null
   ;;
+wt-popup)
+  # every linked worktree of the workspace in focus: what "+9 more" in Spaces stands for
+  IFS='
+'
+  ws=${HERDR_ACTIVE_WORKSPACE_ID:-$(herdr api snapshot 2>/dev/null | jq -r '.result.snapshot.focused_workspace_id // empty')}
+  rows=$(wt_rows "$(herdr worktree list --workspace "$ws" 2>/dev/null)" "$(busy_dirs "$(herdr pane list 2>/dev/null)")")
+  e=$(printf '\033')
+  printf '\n  %s[1m%s%s[0m  worktree %s개\n\n' "$e" "$(herdr workspace get "$ws" 2>/dev/null | jq -r '.result.workspace.label // empty')" "$e" "$(printf '%s' "$rows" | grep -c .)"
+  # in the colours of Spaces
+  printf '%s\n' "$rows" | awk -v e="$e" '/^●/ { print "  " e "[38;2;127;68;16m" $0 e "[0m" } /^✓/ { print "  " e "[38;2;63;92;32m" $0 e "[0m" } /^○/ { print "  " $0 }'
+  printf '\n  %s[2m● 사용 중   ✓ 병합됨   ○ 병합 전\n  아무 키나 누르면 닫힙니다%s[0m' "$e" "$e"
+  stty raw -echo 2>/dev/null; dd bs=1 count=1 >/dev/null 2>&1; stty sane 2>/dev/null
+  ;;
 cards)
   snapshot=$(herdr api snapshot 2>/dev/null) || exit 0
   set -f # a title may hold a "*"
   # shellcheck disable=SC2046
-  printf '%s' "$snapshot" |
+  { printf '%s\n' "$snapshot"
+    # when each Claude at rest was last used: the last write to its transcript, which a restart of herdr leaves alone
+    for p in $(printf '%s' "$snapshot" | jq -r '.result.snapshot.agents[] | select(.agent == "claude" and .agent_status == "idle").pane_id'); do
+      t=""; read -r t 2>/dev/null < "$state/transcript-$p"
+      [ -n "$t" ] && u=$(stat -f %m "$t" 2>/dev/null) && printf '{"pane":"%s","used":%s}\n' "$p" "$u"
+    done; } |
     jq -cs '{snapshot: .[0].result.snapshot, facts: (reduce .[1:][] as $f ({}; .[$f.pane] += $f))}' - $(ls "$state" | sed -En "s#^(facts|ask|said)-#$state/&#p") |
     jq -L "$here" -rf "$here/cards.jq" > "$state/cards.$$"
   # the turning titles first: a card that has just stopped must not get one more frame over the title it gets here
@@ -444,7 +458,7 @@ cards)
       [ "$kind" = tab ] && { herdr tab rename "$id" "$1" >/dev/null 2>&1; continue; }
       # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
       # so set a view in the order of the groups, on every run: card_pos, each card's place as cards.jq counts it,
-      # so the ⇧N on a card is the key that goes to it. Its label is the totals.
+      # so prefix+shift+N goes to the N-th card from the top. Its label is the totals.
       [ "$kind" = view ] && {
         jq -cn --arg label "$id" '{id: "card:view", method: "agent.view.set", params: {source: "user:card", $label,
           sort: [{field: {token: "card_pos"}, order: "asc"}, {field: "state_change_seq", order: "desc"}]}}' |
@@ -467,8 +481,8 @@ started)
   spin_up
   ;;
 spin)
-  # the turning mark of the working cards: cards.jq leaves in $state/spin, per working card, the request that sets its
-  # title with @F@ where the mark goes, and this sends it with the next frame every 0.4 s, straight to the socket, as
+  # the turning mark of the working cards, and of their count in Spaces: cards.jq leaves in $state/spin the request that
+  # sets each title or count, with @F@ where the mark goes, and this sends it with the next frame every 0.4 s, straight to the socket, as
   # one request per connection is all herdr reads. One at a time: a newer one takes over; it ends with the server.
   echo $$ > "$state/spin.pid"
   sock=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} fails=0
@@ -499,7 +513,7 @@ worktrees)
   #   ● in use: a pane's cwd, a Claude session or its running subagent is inside it
   #   ✓ merged: its branch has a commit of its own and is in the main checkout's HEAD or origin/HEAD
   #   ○ neither
-  # Those in use by name in card_wt_1..4; the rest counted in card_wt_more ("+5 more · ✓1"), or named when it is one.
+  # Those in use by name in card_wt_1..4; the rest counted in card_wt_more ("+5 more · ✓1 · ctrl+b /", the key that lists them all), or named when it is one.
   # More rows would push the other workspaces off the panel.
   stamp="$state/worktrees.stamp"
   [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 60 ] && exit 0
@@ -507,8 +521,7 @@ worktrees)
   IFS='
 '
   panes=$(herdr pane list 2>/dev/null) && [ -n "$panes" ] || exit 0 # keep the last good rows
-  busy=$( { printf '%s' "$panes" | jq -r '.result.panes[] | .cwd, .foreground_cwd | values'
-    for p in $(printf '%s' "$panes" | jq -r '.result.panes[] | select(.agent) | .pane_id'); do cat "$state/wt-$p" 2>/dev/null; done; } | sort -u)
+  busy=$(busy_dirs "$panes")
   for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces[] | .workspace_id + (if .worktree.is_linked_worktree then "-" else "" end)'); do
     list=$(herdr worktree list --workspace "${ws%-}" 2>/dev/null)
     # a workspace opened in a linked worktree sits under its repo's workspace, which lists the worktrees already;
@@ -518,30 +531,29 @@ worktrees)
         herdr workspace report-metadata "$ws" --source user:card --token card_wt_1= --token card_wt_2= \
           --token card_wt_3= --token card_wt_4= --token card_wt_more= >/dev/null 2>&1; continue
       fi ;; esac
-    root=$(printf '%s' "$list" | jq -r '.result.source.repo_root // empty')
-    rows=$(printf '%s' "$list" | jq -r '.result.worktrees[]? | select(.is_linked_worktree and .open_workspace_id == null) | .path + "\t" + (.branch // (.path | split("/") | last))' |
-      while IFS='	' read -r path branch; do
-        m="1 ○"
-        # a branch just created from HEAD is in HEAD too; its reflog shows whether it ever moved past "branch: Created"
-        if git -C "$root" reflog show --format=%gs "refs/heads/$branch" -- 2>/dev/null | grep -qv '^branch: Created' &&
-          { git -C "$root" merge-base --is-ancestor "$branch" HEAD 2>/dev/null || git -C "$root" merge-base --is-ancestor "$branch" origin/HEAD 2>/dev/null; }; then m="2 ✓"; fi
-        for b in $busy; do case "$b" in ("$path" | "$path"/*) m="0 ●" ;; esac; done
-        echo "$m $branch"
-      done | sort | cut -c3-)
+    rows=$(wt_rows "$list" "$busy")
     used=$(printf '%s\n' "$rows" | grep '^●' | head -4)
     rest=$(printf '%s\n' "$rows" | grep . | grep -vxF -e "$used")
     set --
     k=1
     while [ $k -le 4 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$used" | sed -n "${k}p")"; k=$((k + 1)); done
     n=$(printf '%s' "$rest" | grep -c .) merged=$(printf '%s' "$rest" | grep -c '^✓')
-    case $n in 0) more="" ;; 1) more=$rest ;; *) more="+$n more"; [ "$merged" -gt 0 ] && more="$more · ✓$merged" ;; esac
+    case $n in 0) more="" ;; 1) more=$rest ;; *) more="+$n more"; [ "$merged" -gt 0 ] && more="$more · ✓$merged"; more="$more · ctrl+b /" ;; esac
     herdr workspace report-metadata "$ws" --source user:card "$@" --token "card_wt_more=$more" >/dev/null 2>&1
   done
   ;;
+mac-space)
+  # the workspace that shows this Mac's usage, made once and put first. One that is there already is only moved
+  ws=$(herdr workspace list 2>/dev/null | jq -r 'first(.result.workspaces[] | select(.label == "mac") | .workspace_id) // empty')
+  [ -n "$ws" ] || ws=$(herdr workspace create --label mac --cwd "$HOME" --no-focus | jq -r '.result.workspace.workspace_id // empty')
+  [ -n "$ws" ] || exit 1
+  jq -cn --arg ws "$ws" '{id: "card:mac", method: "workspace.move", params: {workspace_id: $ws, insert_index: 0}}' |
+    nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}"
+  sh "$here/card.sh" cards; sh "$here/card.sh" usage
+  ;;
 usage)
-  # this Mac's usage and the account's quota as one line in $state/stats, which the tab bar shows (config.toml).
-  # The tab bar draws no colour, so "!" marks a warning and "!!" a danger. The quota is as new as the last Claude
-  # session that reported.
+  # this Mac's usage, with a line under it, on top of the Spaces panel: herdr has no panel of
+  # its own for it, so it is a workspace of its own, "mac" (card.sh mac-space).
   # iostat's columns are 3 wide and touch at 100 ("  0  0100"), so cut idle by position
   cpu=$((100 - $(iostat -n0 -w 2 -c 2 | tail -1 | cut -c7-9)))
   # used as Activity Monitor counts it: app memory + wired + compressed
@@ -556,9 +568,17 @@ usage)
   # one alert on the way down; back at 60 it is armed again, so free space hovering at 40 stays quiet
   if [ $disk_lv = n ]; then rm -f "$state/disk-low"
   elif [ $disk_lv = crit ] && [ ! -f "$state/disk-low" ]; then : > "$state/disk-low"; herdr notification show "Disk low" --body "${disk}G free" >/dev/null 2>&1; fi
-  mark() { case $1 in mid) printf '!' ;; crit) printf '!!' ;; esac; }
-  quota=$(find "$state/quota" -mmin -5 -exec cat {} + 2>/dev/null)
-  echo "cpu $cpu%$(mark $cpu_lv) · mem $mem%$(mark $mem_lv) · ${disk}G free$(mark $disk_lv)${quota:+ · $quota}" | put "$state/stats"
+  # the icons are in the Nerd Font that Ghostty brings along: a chip, a memory bar, a disk. They draw wider than a column
+  cpu_i=$(printf '\357\222\274') mem_i=$(printf '\363\260\215\233') disk_i=$(printf '\363\260\213\212')
+  IFS='
+'
+  row=$(level_tokens cpu $cpu_lv "$cpu_i  $cpu%"; level_tokens mem $mem_lv "$mem_i  $mem%"; level_tokens disk $disk_lv "$disk_i  ${disk}G"
+    echo "card_rule=───────────────────────────────")
+  # they expire after 30 s, so the numbers of a stopped updater disappear
+  ws=$(herdr workspace list 2>/dev/null | jq -r 'first(.result.workspaces[] | select(.label == "mac") | .workspace_id) // empty')
+  set --
+  for t in $row; do set -- "$@" --token "$t"; done
+  [ -n "$ws" ] && herdr workspace report-metadata "$ws" --source user:card --ttl-ms 30000 "$@" >/dev/null 2>&1
   # the turning mark, again if it stopped
   spin_up
   # with every agent idle nothing else refreshes the branch and worktree rows, or the mark of a finished agent
