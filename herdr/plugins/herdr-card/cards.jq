@@ -23,8 +23,9 @@ include "card-text";
     | . as $a
     | ($heads | index($a.pane_id) != null) as $head
     | ($in.facts[.pane_id] // {}) as $fact
-    | $tabs[.tab_id] as $tab
-    | $spaces[.workspace_id].label as $space
+    # an agent between tabs may come without one; it must not stop every other card
+    | ($tabs[.tab_id // ""] // {label: ""}) as $tab
+    | ($spaces[.workspace_id // ""].label // "") as $space
     # a card at rest is its title and its last line; the rest waits until the agent works again
     | (.agent_status == "working" or .agent_status == "blocked") as $open
     # what the agent asks, in up to four rows. The file keeps the last question of the pane, which may be long answered
@@ -59,7 +60,7 @@ include "card-text";
   # agent in it
   ((group_by(.tab_id) | INDEX(.[0].tab_id)) as $agents
     | $tabs[] | . as $tab
-    | select(.label | test("^[0-9]+($|" + $blank + ")"))
+    | select(.label // "" | test("^[0-9]+($|" + $blank + ")"))
     | "\(.place)" + ($agents[.tab_id] // [] | if length == 1 then $blank + (.[0] | .terminal_title_stripped // .agent | fit(16)) else "" end)
     | select(. != $tab.label)
     | ["tab", $tab.tab_id, .]),

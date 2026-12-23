@@ -95,6 +95,11 @@ want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|
 workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 
+# an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
+got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
+want='pane p2|pane p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
+if [ "$got" = "$want" ]; then echo "ok   an agent without a tab"; else echo "FAIL no tab: $got"; fail=1; fi
+
 # a question takes up to four rows, and breaks at a space where it can
 got=$(jq -L "$here" -nr 'include "card-text"; ("? 매뉴얼의 영어 버전도 만들까요?", "? 기존 색인을 지우고 처음부터 다시 만들까요, 아니면 새 색인을 옆에 만들고 끝나면 바꿀까요? 그리고 이 문장은 넘칩니다", "$ make") | rows(4) | join("|")' | paste -sd'/' -)
 if [ "$got" = '? 매뉴얼의 영어 버전도|만들까요?/? 기존 색인을 지우고 처음부터|다시 만들까요, 아니면 새|색인을 옆에 만들고 끝나면|바꿀까요? 그리고 이 문장은…/$ make' ]; then echo "ok   $got"; else echo "FAIL wrap: $got"; fail=1; fi
