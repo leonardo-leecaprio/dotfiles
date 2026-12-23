@@ -108,11 +108,11 @@ act() {
   got=$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')
   if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
 }
-act '{"command":"cd /a/b && npm test","description":"전체 테스트를 병렬로 실행"}' '│ ⏱ 전체 테스트를 병렬로… · 6m'
-act '{"command":"cd /a/b && npm test"}' '│ ⏱ $ npm test · 6m'
+act '{"command":"cd /a/b && npm test","description":"전체 테스트를 병렬로 실행"}' '│ ◷ 전체 테스트를 병렬로… · 6m'
+act '{"command":"cd /a/b && npm test"}' '│ ◷ $ npm test · 6m'
 # a command shows without the folder and the variables before it
-act '{"command":"S=/a/b; Q=\"x y\" ; cd \"/a/my shop\" && rm -rf build"}' '│ ⏱ $ rm -rf build · 6m'
-act '{"command":"DEBUG=1 make"}' '│ ⏱ $ DEBUG=1 make · 6m'
+act '{"command":"S=/a/b; Q=\"x y\" ; cd \"/a/my shop\" && rm -rf build"}' '│ ◷ $ rm -rf build · 6m'
+act '{"command":"DEBUG=1 make"}' '│ ◷ $ DEBUG=1 make · 6m'
 
 # what an agent asks for, from the request itself: a subagent's tools that run meanwhile leave it alone. Whether it
 # shows is up to cards.jq

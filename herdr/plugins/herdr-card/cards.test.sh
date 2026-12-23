@@ -37,13 +37,13 @@ want='p2
 p1
   ━━ 쇼핑몰 앱 ━━━━━━━━━━━━━━━━━━━
   ◐ 결제 재시도 테스트
-  │ ⎇ feat/payment-retry
+  │ ⌥ feat/payment-retry
   │ C  Opus 5.6 · high
   │ ≡ 3/5 재시도 간격을 인자로…
   └ tab 1
 p3
   ⠀⠀✓ 문서
-  │ ⎇ docs/a-branch-name-that-do…
+  │ ⌥ docs/a-branch-name-that-do…
   │ C  Sonnet 5.6 · medium
   └ tab 3
 p4

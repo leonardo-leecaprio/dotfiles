@@ -37,7 +37,7 @@ include "text";
         card_title: ((if $head then "" else $blank * 2 end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),
         # the last question or command of the pane, which may be long answered
         card_cmd: (if .pin == "0" and ($fact.ask // "") != "" then $fact.ask | line else "" end),
-        card_where: (if $open and ($fact.branch // "") != "" then "⎇ " + $fact.branch | line else "" end),
+        card_where: (if $open and ($fact.branch // "") != "" then "⌥ " + $fact.branch | line else "" end),
         card_model: (if $open and ($fact.model // "") != "" then
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line
           else "" end),

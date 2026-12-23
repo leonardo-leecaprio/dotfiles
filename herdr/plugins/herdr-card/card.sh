@@ -90,7 +90,7 @@ subagents() {
   text '"↳ " + .description | line($tail)' -r --arg tail " · $(dur $(( $(date +%s) - born )))$more" "$1" 2>/dev/null || echo "│ ↳ bg $2"
 }
 
-# doing <transcript> <running subagents> -> "│ ⏱ Run the tests · 6m" | "│ no output 4m" | nothing: what the
+# doing <transcript> <running subagents> -> "│ ◷ Run the tests · 6m" | "│ no output 4m" | nothing: what the
 # main agent has done for 1m+, for the activity row. A tool runs from its PreToolUse (run-<pane>, written
 # by the tool hook) until its result reaches the transcript, which also covers an Esc that skips
 # PostToolUse. "no output" is 3m+ without a transcript write: long thinking or a hung API call alike.
@@ -101,7 +101,7 @@ doing() {
   # a result is near the end; the longest line of a real transcript had 1.6 MB
   if [ -f "$run" ] && ! tail -c 4000000 "$1" 2>/dev/null | grep -qF "\"tool_use_id\":\"$(head -1 "$run")\""; then
     t=$(( now - $(stat -f %m "$run") ))
-    [ "$t" -ge 60 ] && sed -n 2p "$run" | text '"⏱ " + . | line($tail)' -Rr --arg tail " · $(dur "$t")"
+    [ "$t" -ge 60 ] && sed -n 2p "$run" | text '"◷ " + . | line($tail)' -Rr --arg tail " · $(dur "$t")"
   elif [ "$2" -eq 0 ] && [ -f "$1" ]; then
     t=$(( now - $(stat -f %m "$1") ))
     [ "$t" -ge 180 ] && echo "│ no output $(dur "$t")"

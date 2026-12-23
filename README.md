@@ -17,10 +17,10 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
 ━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━   workspace, on its most urgent card
   ◐ Ghostty에서 이미지 붙여넣기     state and session title: ◐ working, × blocked (red), ✓ done (green), ○ idle (faint)
   │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question (only while blocked)
-  │ ⎇ feat/windivert-sni          git branch of the directory it works in
+  │ ⌥ feat/windivert-sni          git branch of the directory it works in
   │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
-  │ ⏱ Run the tests · 6m          what it has been doing for 1m+: a tool, or `no output 4m`
+  │ ◷ Run the tests · 6m          what it has been doing for 1m+: a tool, or `no output 4m`
   │ ↳ #11 WinDivert SNI … · 12m +1    running subagents: the first one's description, how long it has run, +N more
   │ $ npm run build · 2m          background shell
   └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
