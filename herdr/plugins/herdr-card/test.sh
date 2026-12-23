@@ -76,8 +76,8 @@ status() { : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\"
 : > "$T/all"; : > "$T/tty"
 # shellcheck disable=SC2059
 printf "$plan" in_progress >> "$T/s.jsonl"; status
-got=$(sed 's/ --token /\n/g' "$T/all" | grep -E '^card_(bg|todo|title)=.' | paste -sd';' -)
-want='card_bg=│ ↳ x · 0m;card_title=◐ a * b;card_todo=│ ≡ 1/1 a'
+got=$(sed 's/ --token /\n/g' "$T/all" | grep -E '^card_(activity|todo|title)=.' | paste -sd';' -)
+want='card_activity=│ ↳ x · 0m;card_title=◐ a * b;card_todo=│ ≡ 1/1 a'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 echo '{"text":"<task-id>ab12</task-id> <summary>Agent x completed</summary>"}' >> "$T/s.jsonl"
 # shellcheck disable=SC2059
@@ -159,7 +159,7 @@ if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else e
 # codex exec in its pane
 mkdir -p "$T/.codex"; printf 'model = "gpt"\nmodel_reasoning_effort = "max"\n' > "$T/.codex/config.toml"; f="$T/.local/state/herdr-card/facts-p1"; before=$(cat "$f"); : > "$T/log"
 export CLAUDECODE=1; hook codex-session '{"cwd":"/r"}'; got=$([ "$(cat "$f")" = "$before" ] && echo kept); unset CLAUDECODE; hook codex-session '{"cwd":"/r"}'; got="$got $(jq -r .model "$f")"
-got="$got $(grep -c 'card_ctx_n= .*card_activity= --token card_bg= --token card_shell=$' "$T/log")"
+got="$got $(grep -c 'card_ctx_n= .*card_activity=$' "$T/log")"
 if [ "$got" = 'kept gpt 1' ]; then echo "ok   codex in its own pane and inside Claude"; else echo "FAIL codex: $got"; fail=1; fi
 
 # herdr-agent-usage waits until the statusline closes its output, then kills its process group: the text must not
@@ -182,17 +182,17 @@ got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else 
 want='card_pin asc, workspace_order asc, card_head asc, rank asc, state_change_seq desc 1'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
-# a background shell shows while it holds its output file open, a subagent also while it waits for its own background
-# work, and a tool only while the agent works
+# one activity row: a tool only while the agent works, else the first subagent, also while it waits for its own
+# background work; a background shell counts while it holds its output file open
 S="$T/.local/state/herdr-card"; o="$(cd "$T" && pwd -P)/b1.output"; : > "$o"; printf '%s' "$T/x.jsonl" > "$S/transcript-p1"
 echo "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"s1\",\"content\":\"Command running in background with ID: b1. Output is being written to: $o. x\"}]}}" > "$T/x.jsonl"
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"s1","name":"Bash","input":{"run_in_background":true,"command":"serve"}}]}}' >> "$T/x.jsonl"
 echo '{"text":"Async agent launched successfully. (internal) agentId: ab12"}' >> "$T/x.jsonl"; echo '<task-id>ab12</task-id> <summary>Agent x is waiting on its own background work</summary>' >> "$T/x.jsonl"
 mkdir -p "$T/x/subagents"; echo '{"description":"x"}' > "$T/x/subagents/agent-ab12.meta.json"
 printf 'u7\nmake\n' > "$S/run-p1"; touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$S/run-p1"
-rows() { : > "$T/log"; hook session "{\"transcript_path\":\"$T/x.jsonl\"}"; sed 's/ --token /\n/g' "$T/log" | sed -En 's/^card_(activity|bg|shell)=//p' | paste -sd';' -; }
-exec 8> "$o"; got=$(rows); exec 8>&-; got="$got|$(export ST=idle; rows)"; rm "$S/run-p1"
-want='│ ◷ make · 6m;│ ↳ x · 0m;│ & serve · 0m|;│ ↳ x · 0m;'
+rows() { : > "$T/log"; hook session "{\"transcript_path\":\"$T/x.jsonl\"}"; sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p'; }
+exec 8> "$o"; got=$(rows); got="$got|$(export ST=idle; rows)"; exec 8>&-; got="$got|$(export ST=idle; rows)"; rm "$S/run-p1"
+want='│ ◷ make · 6m ↳1 &1|│ ↳ x · 0m &1|│ ↳ x · 0m'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # worktrees: ✓ only for a branch that has commits of its own and is merged

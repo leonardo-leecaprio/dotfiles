@@ -84,27 +84,26 @@ dur() {
   if [ "$1" -lt 3600 ]; then echo "$(($1 / 60))m"; else printf '%dh%02dm\n' $(($1 / 3600)) $(($1 % 3600 / 60)); fi
 }
 
-# subagents <meta.json of the first running subagent> <running count> -> "│ ↳ #11 WinDivert SNI · 12m +1":
-# its description, how long it has run (since its meta.json was created), +N more
+# subagents <meta.json of the first running subagent> <running count> [shells] -> "│ ↳ #11 WinDivert SNI · 12m +1 &2":
+# its description, how long it has run (since its meta.json was created), +N more, then the shells
 subagents() {
   [ "$2" -gt 0 ] || return 0
   more=""; [ "$2" -gt 1 ] && more=" +$(($2 - 1))"
-  born=$(stat -f %B "$1" 2>/dev/null) || { echo "│ ↳ bg $2"; return 0; }
-  text '"↳ " + (.description | gsub("\\s+"; " ")) | line($tail)' -r --arg tail " · $(dur $(( $(date +%s) - born )))$more" "$1" 2>/dev/null || echo "│ ↳ bg $2"
+  born=$(stat -f %B "$1" 2>/dev/null) || { echo "│ ↳ bg $2$3"; return 0; }
+  text '"↳ " + (.description | gsub("\\s+"; " ")) | line($tail)' -r --arg tail " · $(dur $(( $(date +%s) - born )))$more$3" "$1" 2>/dev/null || echo "│ ↳ bg $2$3"
 }
 
-# doing <transcript> <running subagents> -> "│ ◷ Run the tests · 6m" | "│ no output 4m" | nothing: what the
-# main agent has done for 1m+, for the activity row. A tool runs from its PreToolUse (run-<pane>, written
+# doing <transcript> <running subagents> [counts] -> "│ ◷ Run the tests · 6m ↳2 &1" | "│ no output 4m" | nothing:
+# what the main agent has done for 1m+, for the activity row, with the counts of what runs beside it. A tool runs from its PreToolUse (run-<pane>, written
 # by the tool hook) until its result reaches the transcript, which also covers an Esc that skips
 # PostToolUse. "no output" is 3m+ without a transcript write: long thinking or a hung API call alike.
-# ponytail: "no output" stays off while subagents or background shells run; their rows already show
-# the session is busy.
+# ponytail: "no output" stays off while subagents or background shells run; the row shows them instead.
 doing() {
   now=$(date +%s); run="$state/run-$HERDR_PANE_ID"
   # a result is near the end; the longest line of a real transcript had 1.6 MB
   if [ -f "$run" ] && ! tail -c 4000000 "$1" 2>/dev/null | grep -qF "\"tool_use_id\":\"$(head -1 "$run")\""; then
     t=$(( now - $(stat -f %m "$run") ))
-    [ "$t" -ge 60 ] && sed -n 2p "$run" | text '"◷ " + . | line($tail)' -Rr --arg tail " · $(dur "$t")"
+    [ "$t" -ge 60 ] && sed -n 2p "$run" | text '"◷ " + . | line($tail)' -Rr --arg tail " · $(dur "$t")$3"
   elif [ "$2" -eq 0 ] && [ -f "$1" ]; then
     t=$(( now - $(stat -f %m "$1") ))
     [ "$t" -ge 180 ] && echo "│ no output $(dur "$t")"
@@ -288,7 +287,11 @@ E
   sh_list=$(running_shells "$scan")
   shells=$(printf '%s' "$sh_list" | grep -c .)
   shrow=$(shell_row "$scan" "$sh_list")
-  sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
+  # one activity row: the main agent's tool (from 1m), else the first subagent, else the oldest shell; what runs
+  # beside it as counts, "↳2 &1"
+  more=""; [ "$shells" -gt 0 ] && more=" &$shells"
+  sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg" "$more")
+  [ "$bg" -gt 0 ] && more=" ↳$bg$more"
   # the current step of the todo list while steps remain; the transcript path is kept for the todo popup
   todo=$(plan "$scan" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
   rm -f "$scan"
@@ -296,13 +299,13 @@ E
   # shown by usage
   printf '%s' "$quota" | put "$state/quota"
   # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
-  act=""; [ "$status" = working ] && act=$(doing "$transcript" $((bg + shells)))
+  act=""; [ "$status" = working ] && act=$(doing "$transcript" $((bg + shells)) "$more")
   # where the session and those subagents work now, read by the worktrees command; herdr's cwd for the
   # pane stays where Claude was started
   # shellcheck disable=SC2046
   printf '%s\n' "$dir" $(for id in $ids; do tail -n 20 "${transcript%.jsonl}/subagents/agent-$id.jsonl" 2>/dev/null | grep -o '"cwd":"[^"]*"' | tail -1 | cut -d'"' -f4; done) > "$state/wt-$HERDR_PANE_ID"
   facts "$(branch "$dir")" "${model% (*}" "$effort" "$todo"
-  publish $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_shell=$shrow"
+  publish $(ctx_tokens "$ctx") "card_activity=${act:-${sub:-$shrow}}"
   ;;
 tool)
   # the main agent's tool in flight, for the activity row: its tool_use_id, then what it does in words, else the
@@ -468,7 +471,7 @@ codex-session)
   [ -n "$HERDR_PANE_ID" ] && facts "$(branch "${dir:-$PWD}")" "${model:-codex}" "$effort" ""
   # no context: it is not known yet, and nothing reports it later. Clear the rows of a Claude that was here before.
   # shellcheck disable=SC2046
-  publish $(level_tokens ctx) "card_activity=" "card_bg=" "card_shell="
+  publish $(level_tokens ctx) "card_activity="
   ;;
 phone-setup)
   url=$(printf '%s' "$2" | sed -En 's#^(https://[^/]+/[A-Za-z0-9_-]+).*#\1#p')

@@ -21,9 +21,9 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
   │ ⌥ feat/windivert-sni          git branch of the directory it works in
   │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
-  │ ◷ Run the tests · 6m          what it has been doing for 1m+: a tool, or `no output 4m`
-  │ ↳ #11 WinDivert SNI … · 12m +1    running subagents: the first one's description, how long it has run, +N more
-  │ & npm run build · 2m          background shell
+  │ ◷ Run the tests · 6m ↳2 &1    what it does: a tool it has run for 1m+, else its first running subagent
+                                  (`↳ #11 WinDivert SNI … · 12m +1`), else a background shell (`& npm run build · 2m`);
+                                  ↳2 and &1 count the subagents and shells that run beside it
   └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (gold 50%+, orange 75%+, red 90%+)
   ○ 매뉴얼 작성                    a card at rest, done or idle, folds to its title and last line
   └ tab 4 · 2h · ctx 58% ▰▰▰▱▱
@@ -39,7 +39,7 @@ know an agent by its tab. A name typed by hand stays. On a phone-sized terminal 
 of the cards; it shows the title too, or what a waiting agent asks.
 
 The activity row never calls a session stalled, since a long build or test is normal. It names the tool the main agent
-runs (its subagents' tools are left out), or, with no tool running, how long the transcript has
+runs (its subagents' tools are left out), or, with no tool, subagent or shell running, how long the transcript has
 been silent for 3m+, which can be long thinking or a hung API call.
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort, context, quota), the

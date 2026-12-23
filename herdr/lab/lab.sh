@@ -77,10 +77,10 @@ i=0; until herdr status server >/dev/null 2>&1 || [ $i -gt 50 ]; do sleep 0.1; i
 first=$(herdr workspace list | jq -r '.result.workspaces[0].workspace_id')
 
 # one agent per line of scene.tsv: space, folder under repos, kind, state, title, then what card.sh would have
-# learnt from the session (branch, model, effort, context %, todo step, question, activity, subagent, shell rows)
+# learnt from the session (branch, model, effort, context %, todo step, question, activity row)
 spaces=""
 x() { [ "$1" = - ] || printf '%s' "$1"; }
-while IFS='	' read -r space dir kind state title branch model effort ctx plan ask act bg shell; do
+while IFS='	' read -r space dir kind state title branch model effort ctx plan ask act; do
   case "$space" in "#"* | "") continue ;; esac
   ws=$(printf '%s\n' "$spaces" | sed -n "s/^$space=//p")
   if [ -z "$ws" ]; then
@@ -102,7 +102,7 @@ $space=$ws"
   # a row as card.sh cuts it: "│ " and the text, its tail after the last " · " kept whole
   row() { x "$1" | jq -Rr -L "$here/../plugins/herdr-card" 'include "card-text"; ltrimstr("│ ") | split(" · ")
     | if length > 1 then (.[:-1] | join(" · ")) as $h | (" · " + .[-1]) as $t | $h | line($t) else join("") | line end'; }
-  set -- --token "card_activity=$(row "$act")" --token "card_bg=$(row "$bg")" --token "card_shell=$(row "$shell")"
+  set -- --token "card_activity=$(row "$act")"
   # the context meter as card.sh draws it
   [ "$ctx" = - ] || sh -c '. "$1" >/dev/null 2>&1; ctx_tokens "$2"' _ "$here/../plugins/herdr-card/card.sh" "$ctx" > "$lab/ctx"
   [ "$ctx" = - ] || while IFS= read -r kv; do set -- "$@" --token "$kv"; done < "$lab/ctx"
