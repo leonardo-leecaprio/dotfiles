@@ -174,7 +174,7 @@ shell_row() {
     | "& " + ((.description // .command) | gsub("\\s+"; " ")) | line($tail)' -r --arg id "$id" --arg tail " · $(dur $(( $(date +%s) - born )))$more" 2>/dev/null | head -1
 }
 
-# plan <transcript or its scan> -> "≡ 5/8" (or "≡ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the session's todo
+# plan <transcript or its scan> -> "≡ 5/8" (or "≡ 8/8 done"), then "✓ | ▸ | ○ <step>" per step: the session's todo
 # list, replayed in order from Claude Code's task tools (a TaskCreate result names the new task's number and
 # subject, TaskUpdate sets its status), its older TodoWrite (the whole list each time), or the Claude app's
 # update_plan (items replaces the list, advance moves to the next pending step, done/start mark steps by their
@@ -206,7 +206,7 @@ plan() {
     | select(length > 0)
     | (map(.status) | index("in_progress")) as $c
     | (if $c then "≡ \($c + 1)/\(length)" else "≡ \(map(select(.status == "completed")) | length)/\(length) done" end),
-      (.[] | ({completed: "✔", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
+      (.[] | ({completed: "✓", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
 }
 
 # push <title> <body> <id>: an alert on the iPhone, through the Bark app; it replaces an earlier one with that id,
@@ -371,8 +371,17 @@ todo-popup)
   e=$(printf '\033')
   printf '\n  %s[1m%s%s[0m\n\n' "$e" "${title:-todo}" "$e"
   if [ -n "$list" ]; then
-    printf '%s\n' "$list" | awk -v e="$e" 'NR == 1 { print "  " e "[38;5;147m" $0 e "[0m\n"; next }
-      /^✔/ { print "  " e "[2m" $0 e "[0m"; next } /^▸/ { print "  " e "[1;33m" $0 e "[0m"; next } { print "  " $0 }'
+    # in the colours of the cards: the step in plum, done steps grey, the current one bold brown. A list longer than
+    # the pane folds the done steps before the current one into a line
+    rows=$(stty size 2>/dev/null | cut -d' ' -f1)
+    printf '%s\n' "$list" | awk -v e="$e" -v room=$(( ${rows:-40} - 7 )) -v total="$(printf '%s\n' "$list" | wc -l)" '
+      NR == 1 { print "  " e "[38;2;125;70;114m" $0 e "[0m\n"; next }
+      /^✓/ && total - 1 > room && !seen { done++; next }
+      /^✓/ { print "  " e "[38;2;107;97;82m" $0 e "[0m"; next }
+      done { print "  " e "[38;2;107;97;82m✓ " done " steps done" e "[0m"; done = 0 }
+      /^▸/ { seen = 1; print "  " e "[1;38;2;127;68;16m" $0 e "[0m"; next }
+      { seen = 1; print "  " $0 }
+      END { if (done) print "  " e "[38;2;107;97;82m✓ " done " steps done" e "[0m" }'
   else
     echo "  이 세션에는 todo list가 없습니다."
   fi

@@ -150,7 +150,7 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
 |---|---|
 | `prefix+shift+1..9` | go to the n-th card; the first is the one that waits for you, when any does |
 | `prefix+g` | go to any agent |
-| `prefix+t` | todo list of the focused agent, opened under it; any key closes it. A session that never made a todo list has none |
+| `prefix+t` | todo list of the focused agent, opened under it; any key closes it. Done steps fold into one line when the list is longer than the pane. A session that never made a todo list has none |
 | `prefix+m`, `prefix+shift+m` | settle the agent, mark it unread |
 | `prefix+i` | inbox popup |
 
