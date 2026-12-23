@@ -133,9 +133,9 @@ rows = [
   # herdr-card: this Mac's usage and the account's quota on the first workspace, a light rule on the others
   [{ token = "$card_rule", fg = "#c9bca3" }, { token = "$card_cpu_n", fg = "#5d5445" }, { token = "$card_cpu_mid", fg = "#7f4410" }, { token = "$card_mem_n", fg = "#5d5445" }, { token = "$card_mem_mid", fg = "#7f4410" }, { token = "$card_mem_crit", fg = "#a8233f", bold = true }, { token = "$card_disk_n", fg = "#5d5445" }, { token = "$card_disk_mid", fg = "#7f4410" }, { token = "$card_disk_crit", fg = "#a8233f", bold = true }],
   [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }],
-  ["state_icon", "workspace", "$card_count"],
-  # herdr's own ahead and behind counts, in one quiet colour: a checkout that stays behind is harmless
-  ["branch", { token = "git_status", fg = "#5d5445" }],
+  # the branch and herdr's own ahead and behind counts on the name's row, in one quiet colour: a checkout that stays
+  # behind is harmless. A long row loses its end, the ↓ count, first
+  ["state_icon", "workspace", "$card_count", "branch", { token = "git_status", fg = "#5d5445" }],
   # herdr-card: linked worktrees, ● in use, ✓ merged, ○ neither
   [{ token = "$card_wt_1", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_2", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],

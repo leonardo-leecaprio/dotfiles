@@ -82,15 +82,14 @@ Delete `~/.config/herdr/phone` to stop.
 ### Spaces panel
 
 The panel shows this Mac's load on top, then the agents per state of each workspace, with the marks of the cards
-(`×1 ✓1 ◐2 ○2`; `●` and `⚑` are agents marked unread or settled by hand), its branch and up to four linked worktrees
+(`×1 ✓1 ◐2 ○2`; `●` and `⚑` are agents marked unread or settled by hand) and its branch on one row, then up to four linked worktrees
 of its repo, those in use first (`+8 more` counts the rest):
 
 ```
 cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
   quota 7d 38% ↻4d11h              the account's Claude quota used, and when it resets; red with a `!` from 90%; gone when no Claude
                                    session has reported for 5 minutes
-  ◐ EDR · ◐2 ○1
-  main ↑22 ↓587                    22 commits to push, and 587 on GitHub's main that this folder lacks
+  ◐ EDR · ◐2 ○1 · main ↑22 ↓587    its branch: 22 commits to push, and 587 on GitHub's main that this folder lacks
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
   ○ feat/block-notification-hel…   not merged yet, or no commit of its own yet
   ✓ feat/signed-policy             its commits are in the main checkout's HEAD or origin/HEAD
