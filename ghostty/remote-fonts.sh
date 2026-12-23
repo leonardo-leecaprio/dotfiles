@@ -10,5 +10,6 @@ mkdir -p "$HOME/Library/Fonts" "$(dirname "$c")"
 scp -q "$1:Library/Fonts/HerdrAgent*.ttf" "$1:Library/Fonts/D2Coding-Ver*.ttc" "$HOME/Library/Fonts/" ||
   { echo "could not copy the fonts from $1, the config is unchanged"; exit 1; }
 touch "$c"; [ -e "$c.bak" ] || cp "$c" "$c.bak"
+[ -z "$(tail -c1 "$c")" ] || echo >> "$c" # the last line may lack its newline
 printf '%s\n' "$map" | while IFS= read -r line; do grep -qxF "$line" "$c" || printf '%s\n' "$line" >> "$c"; done
 echo "done: quit Ghostty with Cmd+Q and open it again (the agents keep running)"
