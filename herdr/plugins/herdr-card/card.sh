@@ -314,15 +314,14 @@ ask)
   jq -c --arg pane "$HERDR_PANE_ID" "$what"' {$pane, ask: what[0:80], sub: (.agent_id != null)}' | put "$state/ask-$HERDR_PANE_ID"
   ;;
 activity)
-  # the main agent's tool or turn ended; a subagent's tool, or an earlier one that ran beside the tool in the
-  # row, leaves the activity row alone. The row only shows
-  # from a minute on, so most tools have nothing to clear.
-  run="$state/run-$HERDR_PANE_ID"; in=$(cat)
+  [ -n "$HERDR_PANE_ID" ] || exit 0
+  in=$(cat); run="$state/run-$HERDR_PANE_ID"; ask="$state/ask-$HERDR_PANE_ID"
   # a question is answered when the tool it was about has run, or with the turn; then a subagent may still wait
-  ask="$state/ask-$HERDR_PANE_ID"
   [ -f "$ask" ] && printf '%s' "$in" | jq -e --slurpfile ask "$ask" "$what"' $ask[0] as $a
     | if .hook_event_name == "Stop" then $a.sub | not else what[0:80] == $a.ask end' >/dev/null 2>&1 && rm -f "$ask"
-  [ -n "$HERDR_PANE_ID" ] && [ -f "$run" ] && printf '%s' "$in" | jq -e --arg id "$(head -1 "$run")" '.agent_id == null and (.tool_use_id // $id) == $id' >/dev/null 2>&1 || exit 0
+  # the main agent's tool or turn ended; a subagent's tool, or one that ran beside the tool in the row, leaves the
+  # row alone. It only shows from a minute on, so most tools have nothing to clear.
+  [ -f "$run" ] && printf '%s' "$in" | jq -e --arg id "$(head -1 "$run")" '.agent_id == null and (.tool_use_id // $id) == $id' >/dev/null 2>&1 || exit 0
   began=$(stat -f %m "$run"); rm -f "$run"
   [ $(( $(date +%s) - began )) -lt 60 ] || publish "card_activity="
   ;;
@@ -365,12 +364,12 @@ cards)
       IFS=' '
       kind=$1 id=$2; shift 2
       [ "$kind" = tab ] && { herdr tab rename "$id" "$1" >/dev/null 2>&1; continue; }
-      # a pane or a workspace
       n=$#
       while [ "$n" -gt 0 ]; do
         case "$1" in display_agent=*) set -- "$@" --display-agent "${1#*=}" ;; *) set -- "$@" --token "$1" ;; esac
         shift; n=$((n - 1))
       done
+      # kind: pane or workspace
       herdr "$kind" report-metadata "$id" --source user:card "$@" >/dev/null 2>&1
     done
   ;;
