@@ -163,27 +163,6 @@ plan() {
       (.[] | ({completed: "✔", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
 }
 
-# alert <title> <body>: a desktop notification (OSC 9) on every terminal attached to herdr, at the desk
-# or over SSH. herdr's own delivery sends OSC 99, which Ghostty ignores, and herdr drops OSC 9 a pane
-# prints, so this writes to each client's tty. Ghostty hides it while its window is focused.
-alert() {
-  msg=$(printf '%s: %s' "$1" "$2" | tr -d '\000-\037')
-  for t in $(ps -axo tty=,command= | awk '$1 != "??" && $2 ~ /(^|\/)herdr$/ { print $1 }'); do
-    printf '\033]9;%s\007' "$msg" > "/dev/$t" 2>/dev/null
-  done
-}
-
-# notify_once <key> <active 0|1> <body> <title>: one notification when <key> goes from active to
-# inactive. The marker <key>-<pane> exists while active and keeps the body it had, used when <body> is
-# empty at the end; mv lets only one concurrent statusline run claim it.
-notify_once() {
-  m="$state/$1-$HERDR_PANE_ID"
-  if [ "$2" = 1 ]; then printf '%s' "$3" > "$m"
-  elif mv "$m" "$m.done" 2>/dev/null; then
-    alert "$4" "${3:-$(cat "$m.done")}"
-  fi
-}
-
 # resets_in <epoch> -> 2h11m | 4d3h
 resets_in() {
   d=$(( $1 - $(date +%s) )); [ "$d" -lt 0 ] && d=0
@@ -232,23 +211,10 @@ claude-statusline)
       sh_list=$(running_shells "$transcript")
       shells=$(printf '%s' "$sh_list" | grep -c .)
       shrow=$(shell_row "$transcript" "$sh_list")
-      notify_once shell $((shells > 0)) "${shrow#\$ }" "Shells done${tab:+ · tab $tab}"
       sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
-      notify_once bg $((bg > 0)) "${sub#↳ }" "Subagents done${tab:+ · tab $tab}"
-      # todo marker on the card while steps remain; the transcript path is kept for the todo popup.
-      # Notify once when every step is completed ("8/8 done"), naming the last step; "5/8 done" means
-      # no step is in progress yet steps remain, so the plan neither runs nor ends.
-      list=$(plan "$transcript")
-      todo=$(printf '%s\n' "$list" | head -1)
-      case "$todo" in
-        "") ;;
-        *" done")
-          n=${todo% done}; n=${n##* }
-          last=$(printf '%s\n' "$list" | tail -1)
-          [ "${n%/*}" = "${n#*/}" ] && notify_once plan 0 "${last#✔ }" "Plan done${tab:+ · tab $tab}"
-          todo="" ;;
-        *) notify_once plan 1 "$todo" "" ;;
-      esac
+      # todo marker on the card while steps remain; the transcript path is kept for the todo popup
+      todo=$(plan "$transcript" | head -1)
+      case "$todo" in *" done") todo="" ;; esac
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
       # the quota is the account's, so group shows it on one card only
       printf '%s' "$alarm" > "$state/quota"
@@ -288,16 +254,8 @@ notify)
 activity)
   [ -n "$HERDR_PANE_ID" ] || exit 0
   # the main agent's tool or turn ended; a subagent's tool leaves the activity row alone
-  in=$(cat)
-  if printf '%s' "$in" | jq -e '.agent_id == null' >/dev/null 2>&1; then
+  if jq -e '.agent_id == null' >/dev/null 2>&1; then
     rm -f "$state/run-$HERDR_PANE_ID"; publish "card_cmd=" "card_activity="
-    # a turn that ends while subagents or background shells still run is a pause, not the end of the
-    # work; it resumes when they report, and the turn after that notifies
-    t=$(printf '%s' "$in" | jq -r '.transcript_path // empty')
-    if printf '%s' "$in" | jq -e '.hook_event_name == "Stop"' >/dev/null 2>&1 &&
-      [ -z "$(running_subagents "$t")$(running_shells "$t")" ]; then
-      alert "Claude done" "$(herdr agent get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.agent.terminal_title_stripped // empty')"
-    fi
   else
     publish "card_cmd="
   fi
@@ -410,7 +368,7 @@ usage)
   disk_lv=n; [ "$disk" -lt 60 ] && disk_lv=mid; [ "$disk" -lt 40 ] && disk_lv=crit
   # one alert on the way down; back at 60 it is armed again, so free space hovering at 40 stays quiet
   if [ $disk_lv = n ]; then rm -f "$state/disk-low"
-  elif [ $disk_lv = crit ] && [ ! -f "$state/disk-low" ]; then : > "$state/disk-low"; alert "Disk low" "${disk}G free"; fi
+  elif [ $disk_lv = crit ] && [ ! -f "$state/disk-low" ]; then : > "$state/disk-low"; herdr notification show "Disk low" --body "${disk}G free" >/dev/null 2>&1; fi
   IFS='
 '
   row=$(level_tokens cpu $cpu_lv "cpu $cpu%"; level_tokens mem $mem_lv "mem $mem%"; level_tokens disk $disk_lv "${disk}G free"; echo card_rule=)

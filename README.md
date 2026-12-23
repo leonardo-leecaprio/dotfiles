@@ -27,12 +27,12 @@ Inside a workspace the most urgent card comes first (blocked, then done, working
 herdr-agent-inbox ranks them. Its Inbox view sorts across workspaces, so `card.sh group` sets a
 view that groups by workspace first, on every statusline refresh and agent state change.
 
-A Claude agent whose turn has ended still shows `working` while its background subagents run;
-an approval dialog still shows `blocked`. When the last subagent finishes, card.sh shows a
-`Subagents done · tab 2` notification naming it, and when every step of the todo list is completed,
-a `Plan done · tab 2` notification naming the last step. A Claude turn that ends with no subagent or
-background shell still running shows `Claude done: <title>`. These are OSC 9 desktop notifications written to each terminal attached to
-herdr, so they reach Ghostty over SSH too; herdr's own toast uses OSC 99, which Ghostty ignores.
+herdr alone decides when to alert: `[ui.toast] delivery = "terminal"` sends one desktop notification when an
+agent stops or waits for an answer. herdr reads the whole Claude screen, so an agent whose turn has ended
+still counts as `working` while its subagents, workflows, monitors or background shells run, and one job
+gives one alert. herdr writes OSC 9, which Ghostty shows on every attached terminal, over SSH too; Ghostty
+hides it while its window is focused. `card.sh` sends only `Disk low`, through `herdr notification show`.
+`~/.claude/stop-notify.sh`, `input-notify.sh` and the chime stay silent inside herdr.
 
 The activity row never calls a session stalled, since a long build or test is normal. It names the tool the main agent
 runs (its subagents' tools are left out), or, with no tool running, how long the transcript has
@@ -75,8 +75,7 @@ Three plugins, no changes to herdr itself:
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
 context, quota), the session transcript (background subagents launched and not yet reported back,
 and the todo list replayed from the Claude app's `update_plan` calls)
-and Claude hooks (approvals). While subagents run it holds the pane at `working` with
-`herdr pane report-agent` and releases it when they finish or a dialog appears. Its `configure` action adds the
+and Claude hooks (approvals). Its `configure` action adds the
 hooks with `|| true`, so a broken script never blocks Claude; `uninstall` removes them.
 
 Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes), `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,

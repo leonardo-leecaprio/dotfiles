@@ -11,6 +11,11 @@ agent_panel_sort = "spaces"
 # refresh the Spaces panel, one run at a time.
 tab_bar_right = [{ type = "command", command = "sh ~/.config/herdr/card/card.sh usage", interval_seconds = 10, timeout_seconds = 8 }]
 
+# The one alert for "an agent stopped or waits for you": herdr reads the whole screen, so background work
+# still counts as working. Ghostty shows it on every attached terminal, over SSH too.
+[ui.toast]
+delivery = "terminal"
+
 [ui.sidebar.agents]
 rows = [
   ["state_icon", "machine", "workspace", "tab"],

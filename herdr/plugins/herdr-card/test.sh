@@ -15,7 +15,7 @@ Pages stored in compressor:      999.
 Pages occupied by compressor:    170."'
 stub sysctl 'case "$2" in hw.memsize) echo 16384000 ;; *) echo "$PRESSURE" ;; esac'
 stub df 'printf "Filesystem 1G-blocks Used Available Capacity\n/dev/disk3s5 460 279 %s 64%%\n" "$DISK"'
-# alert writes to /dev/<tty> of each herdr client; this one leads to a file here instead of a real terminal
+# an alert sent past herdr, to the tty of a herdr client, ends up in this file
 stub ps 'echo "..$T/tty herdr"'
 wt() { printf '{"is_linked_worktree":true,"path":"/r/%s","branch":"feat/%s"}' "$1" "$1"; }
 WTS="$(wt a),$(wt b),$(wt c)"; export WTS
@@ -44,10 +44,10 @@ grep ' w2 .*--ttl-ms 30000 ' "$T/log" | grep -q ' card_cpu_n= .* card_disk_crit=
 # one alert on the way down, none while it hovers, armed again at 60 (the checks above end at 39: start afresh)
 rm -f "$T/.local/state/herdr-card/disk-low"; got=""
 for d in 40 39 38 45 39 60 59 37; do
-  : > "$T/tty"; CPU='  4  4 92' PRESSURE=1 DISK=$d sh "$here/card.sh" usage
-  got="$got$(tr -d '\033\007' < "$T/tty")"
+  : > "$T/log"; CPU='  4  4 92' PRESSURE=1 DISK=$d sh "$here/card.sh" usage
+  got="$got$(grep '^notification' "$T/log");"
 done
-want=']9;Disk low: 39G free]9;Disk low: 37G free'
+want=';notification show Disk low --body 39G free;;;;;;notification show Disk low --body 37G free;'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # in use: the session moved to /r/a, its running subagent works in /r/b/src. Claude has left pane p2,
@@ -62,4 +62,20 @@ i=0; until grep -q ' w1 .*card_wt_1=' "$T/log" || [ $i -ge 50 ]; do sleep .1; i=
 got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | grep '^card_wt_.*=.' | paste -sd' ' -)
 want='card_wt_1=● feat/a card_wt_2=● feat/b card_wt_3=○ feat/c'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
+
+# herdr alone says when an agent has stopped: it reads the whole screen, and a finished subagent, shell or
+# todo list only means that Claude goes on with the result. None of these may alert.
+settle() { i=0; until grep -q "$1" "$T/log" || [ $i -ge 50 ]; do sleep .1; i=$((i + 1)); done; sleep .3; }
+plan='{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__ccd_turn__update_plan","input":{"items":[{"content":"a","status":"%s"}]}}]}}\n'
+status() { : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\":{\"current_dir\":\"/r/a\"}}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_todo='; cat "$T/log" >> "$T/all"; }
+: > "$T/all"; : > "$T/tty"
+# shellcheck disable=SC2059
+printf "$plan" in_progress >> "$T/s.jsonl"; status
+grep -q 'card_bg=↳ x' "$T/all" || { echo "FAIL the subagent is not on the card"; fail=1; }
+echo '{"text":"<task-id>ab12</task-id> <summary>Agent x completed</summary>"}' >> "$T/s.jsonl"
+# shellcheck disable=SC2059
+printf "$plan" completed >> "$T/s.jsonl"; status
+echo "{\"hook_event_name\":\"Stop\",\"transcript_path\":\"$T/s.jsonl\"}" | HERDR_PANE_ID=p1 sh "$here/card.sh" activity
+got="$(grep '^notification' "$T/all" "$T/log")$(tr -d '\033\007' < "$T/tty")"
+if [ -z "$got" ]; then echo "ok   no alert for a finished subagent, todo list or turn"; else echo "FAIL alerts: $got"; fail=1; fi
 exit $fail
