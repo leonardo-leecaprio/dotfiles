@@ -29,8 +29,9 @@ include "text";
     # an idle card is its title and its last line; the rest waits until the agent works again
     | (.agent_status == "working" or .agent_status == "blocked" or .agent_status == "done") as $open
     | {
-        # herdr's phone layout ignores the rows and lists this name
-        display_agent: (.terminal_title_stripped // ""),
+        # herdr's phone layout ignores the rows and lists this name. It calls an agent idle that finished while
+        # nobody was attached
+        display_agent: ((if .agent_status == "done" then "✓ " else "" end) + (.terminal_title_stripped // "")),
         card_pin: .pin,
         card_head: (if $head then "0" else "1" end),
         card_group: (if $head then "━━ " + (if .pin == "0" then "needs you" else $space | fit(24) end) + " " | . + "━" * ([32 - cols, 1] | max) else "" end),

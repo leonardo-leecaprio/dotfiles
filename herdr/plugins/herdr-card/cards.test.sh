@@ -74,6 +74,10 @@ same=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argj
 got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq")
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 
+# herdr's phone list calls an agent that finished while nobody was attached idle, so its name says it
+got=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep '^display_agent=✓')
+if [ "$got" = 'display_agent=✓ 문서' ]; then echo "ok   a finished agent is marked in the phone list"; else echo "FAIL phone list: $got"; fail=1; fi
+
 # when the agent stops, its open rows are cleared
 got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '|')
 want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo='

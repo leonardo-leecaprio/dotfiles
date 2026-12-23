@@ -125,16 +125,20 @@ Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes)
 - `herdr --remote` leaves no terminal on this Mac, so `card.sh phone` takes you for away and alerts the phone while
   you type. mosh drops the alerts of herdr. Stay with `mini`.
 - A link under Ctrl+click opens in the browser of the Mac that runs herdr. Cmd+Shift+click opens it where you sit.
-- In Hangul mode the key after Ctrl+B does nothing. Switch to the English layout first; shifted digits and
-  punctuation work in both.
+- In Hangul mode the key after Ctrl+B does nothing over ssh. Switch to the English layout first; shifted digits and
+  punctuation work in both. At this Mac's own screen herdr switches the layout for that key and back
+  (`switch_ascii_input_source_in_prefix`).
 - Two attached windows of different size share one size, that of the window used last. If the agents look narrow,
-  press any key.
+  press any key. One agent that stays at phone width was open in Heeler: run
+  `herdr agent attach <pane> --takeover` in a new tab, then close that tab.
 - `herdr/local.herdr-server.plist` starts the herdr server at login:
   `cp ~/dotfiles/herdr/local.herdr-server.plist ~/Library/LaunchAgents/`. Without it nothing runs after a reboot
   until somebody types `herdr`. A server that is first started over ssh may not read the login keychain, where
   Claude keeps its credentials, and hands `SSH_CONNECTION` to its panes. Plannotator then listens on every network
   interface without a login; `PLANNOTATOR_REMOTE=0` prevents that.
-- With FileVault on, somebody has to log in at this Mac after a reboot before Tailscale is up.
+  Logging out of this Mac would probably stop a server started this way.
+- With FileVault on, somebody has to log in at this Mac after a reboot before Tailscale is up. Turn on "Launch at
+  login" in the Tailscale app.
 
 ### Set up on a new machine
 
@@ -167,8 +171,9 @@ herdr plugin install hasuwini77/herdr-spinner --ref b48615b1ad15657a01376d0fd52c
 echo '{ "style": "circle", "intervalMs": 400, "logos": false }' > "$(herdr plugin config-dir hasuwini77.spinner)/config.json"
 herdr plugin action invoke restart --plugin hasuwini77.spinner
 herdr plugin install ZingerLittleBee/Heeler --ref 63db479e402b0abfb9e7f47e7eb52c1912094796 --yes
-# in a window of at least 105x40: tick the 100.x (Tailscale) address with Space, press Enter, scan the QR code in
+# in a window of at least 110x40: tick the 100.x (Tailscale) address with Space, press Enter, scan the QR code in
 # the Heeler app. Only the ticked addresses go to the phone, and the Wi-Fi one that is ticked works at home only.
+# The 100.x address works only while the Tailscale app is connected on the iPhone.
 herdr plugin action invoke heeler.pair
 
 # 4. config last (the plugin installs above rewrite parts of it)

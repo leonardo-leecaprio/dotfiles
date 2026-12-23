@@ -8,7 +8,7 @@
 #   card.sh claude-statusline        Claude statusLine: report, then run the statusline it replaced
 #   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
-#   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events)
+#   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events, usage)
 #   card.sh worktrees [--throttle]   every worktree of each workspace, and how far its branch is from origin, for the Spaces panel (statusline, plugin events, usage)
 #   card.sh usage                    this Mac's CPU, memory and free disk on top of the Spaces panel (config.toml, every 10 s)
 #   card.sh codex-session            Codex SessionStart hook
@@ -271,10 +271,11 @@ claude-statusline)
   [ -n "$next" ] && printf '%s' "$input" | sh -c "$next"
   ;;
 tool)
-  # remember what is about to run, in case it stops for approval (a subagent's tool too)
+  # remember what is about to run, in case it stops for approval (a subagent's tool too), without the folder
+  # changes and variables before it
   [ -n "$HERDR_PANE_ID" ] || exit 0
   in=$(cat)
-  printf '%s' "$in" | jq -r '"$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name) | gsub("\\s+"; " ") | sub("^\\$ cd [^ ]+ ?(&&|;) ?"; "$ ") | .[0:80]' \
+  printf '%s' "$in" | jq -r '"$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name) | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ") | .[0:80]' \
     > "$state/cmd-$HERDR_PANE_ID" 2>/dev/null
   # the main agent's tool in flight, for the activity row: its tool_use_id, then what it does in words, else the
   # command; the file's mtime is its start. Subagents run in the same process and fire these hooks with agent_id set.
@@ -414,8 +415,10 @@ usage)
     herdr workspace report-metadata "$ws" --source user:card --ttl-ms 30000 "$@" >/dev/null 2>&1
     row=$(level_tokens cpu; level_tokens mem; level_tokens disk; echo "card_rule=┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
   done
-  # with every agent idle nothing else refreshes the branch and worktree rows
+  # with every agent idle nothing else refreshes the branch and worktree rows, or the mark of a finished agent
+  # that somebody has looked at
   sh "$here/card.sh" worktrees --throttle
+  sh "$here/card.sh" cards
   ;;
 codex-session)
   # ponytail: Codex reports only at SessionStart, so a branch switched later shows on the next session

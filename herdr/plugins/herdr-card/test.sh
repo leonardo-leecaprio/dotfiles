@@ -108,6 +108,9 @@ act() {
 }
 act '{"command":"cd /a/b && npm test","description":"전체 테스트를 병렬로 실행"}' '│ ⏱ 전체 테스트를 병렬로… · 6m'
 act '{"command":"cd /a/b && npm test"}' '│ ⏱ $ npm test · 6m'
+# the row of a command waiting for approval starts at the command, not at the folder or the variables before it
+act '{"command":"S=/a/b; Q=\"x y\" ; cd \"/a/my shop\" && rm -rf build"}' '│ ⏱ $ rm -rf build · 6m'
+act '{"command":"DEBUG=1 make"}' '│ ⏱ $ DEBUG=1 make · 6m'
 
 # the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret
 secret=0123456789abcdef0123456789abcdef

@@ -138,3 +138,7 @@ rows = [
   [{ token = "$card_wt_4", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_more", fg = "#5d5445" }],
 ]
+
+[experimental]
+# a key after Ctrl+B is a Hangul letter in Korean mode, which herdr does not know; works at this Mac's own screen
+switch_ascii_input_source_in_prefix = true
