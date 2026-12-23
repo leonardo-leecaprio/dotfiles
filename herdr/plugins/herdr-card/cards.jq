@@ -1,6 +1,6 @@
 # cards.jq: everything on screen that depends on more than one session: each card's place, state and folding, the
 # account's quota, the names of the tabs. card.sh cards carries out what this prints.
-#   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan}}, quota}
+#   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask}}, quota}
 #   out  pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
 #        tab TAB <tab id> TAB <name>
 include "text";
@@ -42,6 +42,8 @@ include "text";
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line
           else "" end),
         card_todo: (if $open and ($fact.plan // "") != "" then $fact.plan | line else "" end),
+        # the last question or command of the pane, which may be long answered
+        card_cmd: (if .pin == "0" and ($fact.ask // "") != "" then $fact.ask | line else "" end),
         card_quota: (if .pane_id == $top and ($in.quota // "") != "" then $in.quota | line else "" end),
         card_last: ("└ " + (if .pin == "0" then $space | fit(10)
           elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))

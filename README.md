@@ -22,7 +22,7 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
   │ ⏱ Run the tests · 6m          what it has been doing for 1m+: a tool, or `no output 4m`
   │ ↳ #11 WinDivert SNI … · 12m +1    running subagents: the first one's description, how long it has run, +N more
   │ $ npm run build · 2m          background shell
-  │ $ git push origin feat/sta…   command waiting for approval (only while blocked)
+  │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question (only while blocked)
   │ quota 7d 38% ↻4d11h           the account's quota, on the top Claude card
   └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
   ○ 매뉴얼 작성                    an idle card folds to its title and last line

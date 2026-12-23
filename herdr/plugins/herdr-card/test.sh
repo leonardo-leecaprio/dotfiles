@@ -108,9 +108,37 @@ act() {
 }
 act '{"command":"cd /a/b && npm test","description":"전체 테스트를 병렬로 실행"}' '│ ⏱ 전체 테스트를 병렬로… · 6m'
 act '{"command":"cd /a/b && npm test"}' '│ ⏱ $ npm test · 6m'
-# the row of a command waiting for approval starts at the command, not at the folder or the variables before it
+# a command shows without the folder and the variables before it
 act '{"command":"S=/a/b; Q=\"x y\" ; cd \"/a/my shop\" && rm -rf build"}' '│ ⏱ $ rm -rf build · 6m'
 act '{"command":"DEBUG=1 make"}' '│ ⏱ $ DEBUG=1 make · 6m'
+
+# what an agent asks for, from the request itself: a subagent's tools that run meanwhile leave it alone. Whether it
+# shows is up to cards.jq
+hook() { echo "$2" | HERDR_PANE_ID=p1 sh "$here/card.sh" "$1"; }
+asks() { hook ask "$1"; hook tool '{"agent_id":"a1","tool_use_id":"u9","tool_name":"Read","tool_input":{"file_path":"/r/notes.md"}}'; hook activity '{"agent_id":"a1"}'
+  got=$(jq -r '.pane + " " + .ask' "$T/.local/state/herdr-card/ask-p1"); if [ "$got" = "p1 $2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi; }
+asks '{"tool_name":"Bash","tool_input":{"command":"cd /r && git push --force","description":"push"}}' '$ git push --force'
+asks '{"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"영어판도 만들까요?"}]}}' '? 영어판도 만들까요?'
+asks '{"tool_name":"mcp__x__y","tool_input":{"questions":["a"],"command":["b"]}}' '$ ["b"]'
+
+# a tool of a minute or more had a row to clear, a shorter one has not, and a subagent'"'"'s tool leaves the row
+: > "$T/log"; run='{"tool_use_id":"u2","tool_name":"Bash","tool_input":{"command":"make"}}'; r="$T/.local/state/herdr-card/run-p1"
+hook tool "$run"; hook activity '{}'; got="$(cat "$T/log")|$(ls "$r" 2>/dev/null)"
+hook tool "$run"; touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$r"; hook activity '{"agent_id":"a1"}'; got="$got|$(cat "$T/log")"; hook activity '{}'; got="$got|$(cat "$T/log")"
+want='|||pane report-metadata p1 --source user:card --token card_activity='
+if [ "$got" = "$want" ]; then echo "ok   an ended tool"; else echo "FAIL ended tool, want: $want"; echo "      got: $got"; fail=1; fi
+# the row of a tool that died with another session does not come back
+hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_title='
+if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else echo "ok   a tool of another session is forgotten"; fi
+
+# herdr-agent-usage waits until the statusline closes its output, then kills its process group: the text must not
+# wait for a slow herdr, and the card must still come
+mv "$T/herdr" "$T/herdr.fast"; stub herdr 'sleep .4; exec "$T/herdr.fast" "$@"'; echo 'echo line' > "$T/.local/state/herdr-card/next-statusline"; : > "$T/log"
+got=$(perl -MTime::HiRes=time -e 'my $t = time; my $p = open(my $f, "-|") // die; if (!$p) { setpgrp; exec @ARGV } my $o = join "", <$f>; my $d = time - $t; kill -9, $p; print $d < 0.4 ? "in time " : "late ", $o' \
+  env HERDR_PANE_ID=p1 sh -c "echo '{\"transcript_path\":\"$T/s.jsonl\"}' | sh '$here/card.sh' claude-statusline")
+settle 'card_title='; got="$got $(grep -c 'card_title=' "$T/log")"
+if [ "$got" = 'in time line 1' ]; then echo "ok   the statusline does not wait for herdr"; else echo "FAIL statusline: $got"; fail=1; fi
+mv "$T/herdr.fast" "$T/herdr"; rm "$T/.local/state/herdr-card/next-statusline"
 
 # the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret
 secret=0123456789abcdef0123456789abcdef

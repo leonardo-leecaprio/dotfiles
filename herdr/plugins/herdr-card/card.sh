@@ -6,7 +6,7 @@
 # Codex context from herdr-agent-usage.
 #
 #   card.sh claude-statusline        Claude statusLine: report, then run the statusline it replaced
-#   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
+#   card.sh tool | ask | activity    Claude PreToolUse / PermissionRequest / PostToolUse+Stop hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events, usage)
 #   card.sh worktrees [--throttle]   every worktree of each workspace, and how far its branch is from origin, for the Spaces panel (statusline, plugin events, usage)
@@ -20,7 +20,14 @@ state="$HOME/.local/state/herdr-card"
 mkdir -p "$state"
 # text <jq program> [jq options and files]: jq with the column-aware helpers of text.jq
 text() { prog=$1; shift; jq -L "$here" "include \"text\"; $prog" "$@"; }
+# put <file>: write stdin to it in one step, so nobody reads half of it
+put() { cat > "$state/new.$$" && mv "$state/new.$$" "$1"; }
 usage_state="$HOME/.local/state/herdr/plugins/herdr-agent-usage"
+
+# a tool call in one line: the question it asks, or its command without the folder changes and variables before it
+what='def what: ((.tool_input.questions[0]?.question? | strings | "? " + .)
+    // "$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name | tostring))
+  | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ");'
 
 # meter <used percent> -> "ctx 27% ▰▱▱▱▱"; a row that runs out of room loses the bar first
 meter() {
@@ -66,7 +73,7 @@ branch() {
 # facts <branch> <model> <effort> <plan>: what cards.jq needs to know about this session
 facts() {
   jq -cn '$ARGS.positional as [$pane, $branch, $model, $effort, $plan] | {$pane, $branch, $model, $effort, $plan}' \
-    --args "$HERDR_PANE_ID" "$@" > "$state/new-facts-$HERDR_PANE_ID.$$" && mv "$state/new-facts-$HERDR_PANE_ID.$$" "$state/facts-$HERDR_PANE_ID"
+    --args "$HERDR_PANE_ID" "$@" | put "$state/facts-$HERDR_PANE_ID"
 }
 
 # dur <seconds> -> 12m | 1h05m
@@ -91,7 +98,8 @@ subagents() {
 # the session is busy.
 doing() {
   now=$(date +%s); run="$state/run-$HERDR_PANE_ID"
-  if [ -f "$run" ] && ! grep -qF "\"tool_use_id\":\"$(head -1 "$run")\"" "$1" 2>/dev/null; then
+  # a result is near the end; the longest line of a real transcript had 1.6 MB
+  if [ -f "$run" ] && ! tail -c 4000000 "$1" 2>/dev/null | grep -qF "\"tool_use_id\":\"$(head -1 "$run")\""; then
     t=$(( now - $(stat -f %m "$run") ))
     [ "$t" -ge 60 ] && sed -n 2p "$run" | text '"⏱ " + . | line($tail)' -Rr --arg tail " · $(dur "$t")"
   elif [ "$2" -eq 0 ] && [ -f "$1" ]; then
@@ -100,29 +108,33 @@ doing() {
   fi
 }
 
-# running_subagents <transcript> -> ids of background subagents launched and not yet reported back.
+# scan <transcript> -> its lines that running_subagents, running_shells, shell_row and plan look for. A
+# transcript grows to tens of MB, and one pass of perl takes a fifth of the time of a grep -o.
+scan() {
+  LC_ALL=C perl -ne 'print if /<task-id>|Async agent launched successfully|Command running in background with ID: |"run_in_background":true|mcp__ccd_turn__update_plan/' "$1" 2>/dev/null
+}
+
+# running_subagents <transcript> <its scan> -> ids of background subagents launched and not yet reported back.
 # The transcript's task-notification decides, because Claude often never sets "finished" in meta.json;
 # A subagent whose own turn ended while its shells or monitors run gets a notification saying it "is
 # waiting on its own background work", and meta.json says "finished":true already; it is done only
 # once its latest notification says otherwise. "finished":true decides only without any notification,
 # for subagents that died with a previous process before a resume.
 running_subagents() {
-  [ -f "$1" ] || return 0
-  done_ids=$(echo none; { grep -F '<task-id>' "$1"
+  done_ids=$(echo none; { grep -F '<task-id>' "$2"
       grep -l '"finished":true' "${1%.jsonl}"/subagents/*.meta.json 2>/dev/null | sed 's/.*agent-\(.*\)\.meta\.json/finished \1/'; } |
     perl -ne 'if (/^finished (\w+)$/) { $f{$1} = 1 } else { while (/<task-id>([0-9a-f]+)<\/task-id>.*?<summary>([^<]*)/g) { $s{$1} = $2 } }
       END { for (keys %s) { print "$_\n" unless $s{$_} =~ /is waiting on its own background work/ }
         for (keys %f) { print "$_\n" unless exists $s{$_} } }')
-  grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$1" | sed 's/.*agentId: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
+  grep -o '"text":"Async agent launched successfully[^)]*)[^a]*agentId: [0-9a-f]*' "$2" | sed 's/.*agentId: //' | awk '!seen[$0]++' | grep -vxF -e "$done_ids"
 }
 
-# running_shells <transcript> -> "<output file>\t<tool_use_id>" per background shell (Bash
+# running_shells <scan> -> "<output file>\t<tool_use_id>" per background shell (Bash
 # run_in_background) still running, oldest first. A shell holds its output file open while it runs, so
 # lsof decides; that also drops a shell that died with a previous process before a resume, which never
 # reports back. Shells already reported back (done or killed) skip the lsof. Matching the tool_result's
 # opening skips the same text quoted inside other output.
 running_shells() {
-  [ -f "$1" ] || return 0
   done_ids=$(grep -o '<task-id>[0-9a-z]*</task-id>' "$1" | sed 's/<[^>]*>//g' | tr '\n' ' ')
   left=$(grep -F '"content":"Command running in background with ID: ' "$1" | jq -r --arg done " $done_ids" '
     .message.content[]? | select(.type? == "tool_result" and (.content | type) == "string")
@@ -136,7 +148,7 @@ running_shells() {
   done
 }
 
-# shell_row <transcript> <running_shells output> -> "│ $ Run the test suite · 6m +1": the oldest running
+# shell_row <scan> <running_shells output> -> "│ $ Run the test suite · 6m +1": the oldest running
 # shell's description (else its command), how long it has run (since its output file was created), +N more
 shell_row() {
   [ -n "$2" ] || return 0
@@ -148,7 +160,7 @@ shell_row() {
     | "$ " + ((.description // .command) | gsub("\\s+"; " ")) | line($tail)' -r --arg id "$id" --arg tail " · $(dur $(( $(date +%s) - born )))$more" 2>/dev/null | head -1
 }
 
-# plan <transcript> -> "≡ 5/8" (or "≡ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
+# plan <transcript or its scan> -> "≡ 5/8" (or "≡ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
 # Claude app shows, replayed from its update_plan calls (items replaces the list, advance moves to the
 # next pending step, done/start mark steps by their 1-based number)
 plan() {
@@ -198,7 +210,7 @@ resets_in() {
 
 # hooks <file> <event> <arg> ... : the card hook entries configure adds
 CARD_CMD="sh $here/card.sh"
-claude_hooks='PreToolUse:tool|Notification:notify|PostToolUse:activity|Stop:activity'
+claude_hooks='PreToolUse:tool|PermissionRequest:ask|PostToolUse:activity|Stop:activity'
 
 strip_card_hooks() {  # drop every hook entry that runs card.sh
   jq '.hooks = ((.hooks // {}) | with_entries(.value |= map(select(([.hooks[]?.command] | map(test("card\\.sh")) | any) | not)) | select(.value | length > 0)))' "$1"
@@ -214,12 +226,16 @@ case "$1" in
 claude-statusline)
   input=$(cat)
   if [ -n "$HERDR_PANE_ID" ]; then
-    model=$(printf '%s' "$input" | jq -r '.model.display_name // empty')
-    effort=$(printf '%s' "$input" | jq -r '.effort.level // empty')
-    ctx=$(printf '%s' "$input" | jq -r '.context_window.used_percentage // 0 | floor')
-    transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
-    dir=$(printf '%s' "$input" | jq -r '.workspace.current_dir // .cwd // empty')
+    # one run per pane at a time: on a busy Mac they would pile up, and an older one could finish last
+    busy="$state/busy-$HERDR_PANE_ID"
+    # apart from this process group and its output: herdr-agent-usage waits until the output closes, 2 seconds at
+    # most, then kills the group and, if that was late, shows no statusline at all
+    set -m
+    kill -0 "$(cat "$busy" 2>/dev/null)" 2>/dev/null || {
     (
+      { read -r model; read -r effort; read -r ctx; read -r transcript; read -r dir; } <<E
+$(printf '%s' "$input" | jq -r '.model.display_name // "", .effort.level // "", (.context_window.used_percentage // 0 | floor), .transcript_path // "", .workspace.current_dir // .cwd // ""')
+E
       # the quota used in each window the account reports; "!" from 90% turns the row red. A session only
       # knows the numbers of its own last reply, so keep the newest of all sessions in quota-5h and -7d: the
       # latest window, and within it the highest use, which only grows until the reset.
@@ -231,7 +247,7 @@ claude-statusline)
         if [ -n "$new" ]; then
           later=$(( ${new#* } - r ))
           if [ $later -gt 3600 ] || { [ $later -ge -3600 ] && [ "${new% *}" -gt "$u" ]; }; then
-            u=${new% *} r=${new#* }; echo "$new" > "$f.$$" && mv "$f.$$" "$f"
+            u=${new% *} r=${new#* }; echo "$new" | put "$f"
           fi
         fi
         [ "$r" -gt "$(date +%s)" ] || continue
@@ -244,17 +260,21 @@ claude-statusline)
 '
       # shellcheck disable=SC2046
       status=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.agent_status')
-      ids=$(running_subagents "$transcript")
+      # a tool that died with another session in this pane never reports its end
+      [ "$(cat "$state/transcript-$HERDR_PANE_ID" 2>/dev/null)" = "$transcript" ] || rm -f "$state/run-$HERDR_PANE_ID"
+      scan="$state/scan-$HERDR_PANE_ID"; scan "$transcript" > "$scan"
+      ids=$(running_subagents "$transcript" "$scan")
       bg=$(printf '%s' "$ids" | grep -c .)
-      sh_list=$(running_shells "$transcript")
+      sh_list=$(running_shells "$scan")
       shells=$(printf '%s' "$sh_list" | grep -c .)
-      shrow=$(shell_row "$transcript" "$sh_list")
+      shrow=$(shell_row "$scan" "$sh_list")
       sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
       # the current step of the todo list while steps remain; the transcript path is kept for the todo popup
-      todo=$(plan "$transcript" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
+      todo=$(plan "$scan" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
+      rm -f "$scan"
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
       # the quota is the account's, so cards.jq shows it on one card only
-      printf '%s' "$quota" > "$state/quota"
+      printf '%s' "$quota" | put "$state/quota"
       # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
       act=""; [ "$status" = working ] && act=$(doing "$transcript" $((bg + shells)))
       # where the session and those subagents work now, read by the worktrees command; herdr's cwd for the
@@ -265,39 +285,32 @@ claude-statusline)
       publish $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_shell=$shrow"
       sh "$here/card.sh" cards
       sh "$here/card.sh" worktrees --throttle
-    ) &
+    ) >/dev/null 2>&1 &
+    echo $! > "$busy"; }
+    set +m
   fi
   next=$(cat "$state/next-statusline" 2>/dev/null)
   [ -n "$next" ] && printf '%s' "$input" | sh -c "$next"
   ;;
 tool)
-  # remember what is about to run, in case it stops for approval (a subagent's tool too), without the folder
-  # changes and variables before it
-  [ -n "$HERDR_PANE_ID" ] || exit 0
-  in=$(cat)
-  printf '%s' "$in" | jq -r '"$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name) | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ") | .[0:80]' \
-    > "$state/cmd-$HERDR_PANE_ID" 2>/dev/null
   # the main agent's tool in flight, for the activity row: its tool_use_id, then what it does in words, else the
   # command; the file's mtime is its start. Subagents run in the same process and fire these hooks with agent_id set.
-  printf '%s' "$in" | jq -e '.agent_id == null' >/dev/null 2>&1 &&
-    { printf '%s' "$in" | jq -r '.tool_use_id, (.tool_input.description // empty | gsub("\\s+"; " ") | .[0:80])'; cat "$state/cmd-$HERDR_PANE_ID"; } > "$state/run-$HERDR_PANE_ID"
-  ;;
-notify)
-  # show the remembered command only while it waits for approval
   [ -n "$HERDR_PANE_ID" ] || exit 0
-  kind=$(jq -r '.notification_type // (if (.message // "" | test("permission"; "i")) then "permission_prompt" else "" end)')
-  if [ "$kind" = permission_prompt ]; then
-    publish "card_cmd=$(text line -Rr "$state/cmd-$HERDR_PANE_ID" 2>/dev/null)"
-  fi
+  run=$(jq -r "$what"' select(.agent_id == null) | .tool_use_id, (.tool_input.description // what | tostring | gsub("\\s+"; " ") | .[0:80])')
+  [ -z "$run" ] || printf '%s\n' "$run" | put "$state/run-$HERDR_PANE_ID"
+  ;;
+ask)
+  # what an agent, or a subagent of it, wants an answer to; cards.jq shows it while herdr calls the agent blocked
+  [ -n "$HERDR_PANE_ID" ] || exit 0
+  jq -c --arg pane "$HERDR_PANE_ID" "$what"' {$pane, ask: what[0:80]}' | put "$state/ask-$HERDR_PANE_ID"
   ;;
 activity)
-  [ -n "$HERDR_PANE_ID" ] || exit 0
-  # the main agent's tool or turn ended; a subagent's tool leaves the activity row alone
-  if jq -e '.agent_id == null' >/dev/null 2>&1; then
-    rm -f "$state/run-$HERDR_PANE_ID"; publish "card_cmd=" "card_activity="
-  else
-    publish "card_cmd="
-  fi
+  # the main agent's tool or turn ended; a subagent's tool leaves the activity row alone. The row only shows
+  # from a minute on, so most tools have nothing to clear.
+  run="$state/run-$HERDR_PANE_ID"
+  [ -n "$HERDR_PANE_ID" ] && [ -f "$run" ] && jq -e '.agent_id == null' >/dev/null 2>&1 || exit 0
+  began=$(stat -f %m "$run"); rm -f "$run"
+  [ $(( $(date +%s) - began )) -lt 60 ] || publish "card_activity="
   ;;
 todo-open)
   # a split under the focused pane keeps the list next to its agent; a popup centres on the whole tab
@@ -329,7 +342,7 @@ cards)
   set -f # a title may hold a "*"
   # shellcheck disable=SC2046
   printf '%s' "$snapshot" |
-    jq -cs --arg quota "$(cat "$state/quota" 2>/dev/null)" '{snapshot: .[0].result.snapshot, facts: (.[1:] | INDEX(.pane)), $quota}' - $(ls "$state" | sed -n "s#^facts-#$state/&#p") |
+    jq -cs --arg quota "$(cat "$state/quota" 2>/dev/null)" '{snapshot: .[0].result.snapshot, facts: (reduce .[1:][] as $f ({}; .[$f.pane] += $f)), $quota}' - $(ls "$state" | sed -En "s#^(facts|ask)-#$state/&#p") |
     jq -L "$here" -rf "$here/cards.jq" |
     while IFS= read -r line; do
       IFS='	'
@@ -353,11 +366,11 @@ worktrees)
   #   ○ neither
   # and card_sync, the branch against its upstream as of the last fetch: "587 behind origin, 1 to push"
   stamp="$state/worktrees.stamp"
-  [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 20 ] && exit 0
+  [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 60 ] && exit 0
   : > "$stamp"
   IFS='
 '
-  panes=$(herdr pane list 2>/dev/null)
+  panes=$(herdr pane list 2>/dev/null) && [ -n "$panes" ] || exit 0 # keep the last good rows
   busy=$( { printf '%s' "$panes" | jq -r '.result.panes[] | .cwd, .foreground_cwd | values'
     for p in $(printf '%s' "$panes" | jq -r '.result.panes[] | select(.agent) | .pane_id'); do cat "$state/wt-$p" 2>/dev/null; done; } | sort -u)
   for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces[].workspace_id'); do
