@@ -7,6 +7,9 @@ auto_switch = false
 [ui]
 sidebar_width = 34 # herdr-card: fits "icon · Claude/Sonnet 5.5 · medium"
 agent_panel_sort = "spaces"
+# herdr-card: not a tab bar entry. It prints nothing, so none shows; herdr only runs it every 10 s to
+# refresh the Spaces panel, one run at a time.
+tab_bar_right = [{ type = "command", command = "sh ~/.config/herdr/card/card.sh usage", interval_seconds = 10, timeout_seconds = 8 }]
 
 [ui.sidebar.agents]
 rows = [
@@ -66,8 +69,10 @@ description = "open agent inbox popup"
 
 [ui.sidebar.spaces]
 rows = [
+  # herdr-card: this Mac's usage on the first workspace, a light rule on the others
+  [{ token = "$card_rule", fg = "#45475a" }, { token = "$card_cpu_n", fg = "#9399b2" }, { token = "$card_cpu_mid", fg = "#f9e2af" }, { token = "$card_mem_n", fg = "#9399b2" }, { token = "$card_mem_mid", fg = "#f9e2af" }, { token = "$card_mem_crit", fg = "#f38ba8", bold = true }, { token = "$card_disk_n", fg = "#9399b2" }, { token = "$card_disk_mid", fg = "#f9e2af" }, { token = "$card_disk_crit", fg = "#f38ba8", bold = true }],
   ["state_icon", "workspace", "$agents", { token = "$busy", fg = "#9399b2" }],
-  ["branch", "git_status"],
+  ["branch", { token = "$card_sync", fg = "#9399b2" }],
   # herdr-card: linked worktrees, ● in use, ✓ merged, ○ neither
   [{ token = "$card_wt_1", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],
   [{ token = "$card_wt_2", fg = "#9399b2", rules = [{ contains = "●", fg = "#f9e2af" }, { contains = "✓", fg = "#a6e3a1" }] }],

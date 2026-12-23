@@ -9,7 +9,8 @@
 #   card.sh tool | notify | activity    Claude PreToolUse / Notification / PostToolUse+Stop hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh group                    agents panel grouped by workspace, a header on each group (statusline, plugin events)
-#   card.sh worktrees [--throttle]   every worktree of each workspace for the Spaces panel (statusline, plugin events)
+#   card.sh worktrees [--throttle]   every worktree of each workspace, and how far its branch is from origin, for the Spaces panel (statusline, plugin events, usage)
+#   card.sh usage                    this Mac's CPU, memory and free disk on top of the Spaces panel (config.toml, every 10 s)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
 here=$(cd "$(dirname "$0")" && pwd)
@@ -41,13 +42,15 @@ publish() {
   herdr pane report-metadata "$HERDR_PANE_ID" --source user:card "$@" >/dev/null 2>&1
 }
 
-# exactly one of card_ctx_n / _mid / _hi / _crit carries the meter, so each level gets its own colour
-ctx_tokens() {
-  lv=$(level "$1"); m="ctx $(meter "$1")"
+# level_tokens <name> <level> <text>: exactly one of card_<name>_n / _mid / _hi / _crit carries the text,
+# so each level gets its own colour
+level_tokens() {
   for l in n mid hi crit; do
-    if [ "$l" = "$lv" ]; then printf 'card_ctx_%s=%s\n' "$l" "$m"; else printf 'card_ctx_%s=\n' "$l"; fi
+    if [ "$l" = "$2" ]; then printf 'card_%s_%s=%s\n' "$1" "$l" "$3"; else printf 'card_%s_%s=\n' "$1" "$l"; fi
   done
 }
+
+ctx_tokens() { level_tokens ctx "$(level "$1")" "ctx $(meter "$1")"; }
 
 # branch <dir> -> "⎇ feat/herdr-card" | "⎇ 3f2a1c9" (detached) | nothing outside a repo, cut to 31 columns
 branch() {
@@ -353,6 +356,7 @@ worktrees)
   #   ● in use: a pane's cwd or a running subagent is inside it
   #   ✓ merged: its branch has a commit of its own and is in the main checkout's HEAD or origin/HEAD
   #   ○ neither
+  # and card_sync, the branch against its upstream as of the last fetch: "587 behind origin, 1 to push"
   stamp="$state/worktrees.stamp"
   [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 20 ] && exit 0
   : > "$stamp"
@@ -373,13 +377,48 @@ worktrees)
         for b in $busy; do case "$b" in ("$path" | "$path"/*) m="0 ●" ;; esac; done
         echo "$m $branch"
       done | sort | cut -c3-)
-    set --
+    # the first pane's directory, as herdr picks the branch it shows; worktree list names the main checkout
+    # even for a workspace in a linked worktree. With an empty path git -C would read the repo this script
+    # runs in, hence /dev/null.
+    dir=$(printf '%s' "$panes" | jq -r --arg ws "$ws" '[.result.panes[] | select(.workspace_id == $ws) | .cwd][0] // empty')
+    sync=$(git -C "${dir:-/dev/null}" rev-list --left-right --count 'HEAD...@{upstream}' 2>/dev/null |
+      awk '{ if ($2) s = $2 " behind origin"; if ($1) s = s (s ? ", " : "") $1 " to push"; print s }')
+    set -- --token "card_sync=$sync"
     k=1
     while [ $k -le 10 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$rows" | sed -n "${k}p")"; k=$((k + 1)); done
     n=$(printf '%s' "$rows" | grep -c .)
     more=""; [ "$n" -gt 10 ] && more="+$((n - 10)) more"
     herdr workspace report-metadata "$ws" --source user:card "$@" --token "card_wt_more=$more" >/dev/null 2>&1
   done
+  ;;
+usage)
+  # row 0 of the Spaces panel: this Mac's usage on the first workspace, a light rule on the others. herdr
+  # indents every row but a space's first, so without the rule the names would not line up.
+  # The tokens expire after 30 s, so numbers from a stopped updater disappear instead of going stale.
+  # iostat's columns are 3 wide and touch at 100 ("  0  0100"), so cut idle by position
+  cpu=$((100 - $(iostat -n0 -w 2 -c 2 | tail -1 | cut -c7-9)))
+  # used as Activity Monitor counts it: app memory + wired + compressed
+  mem=$(vm_stat | awk -v total="$(sysctl -n hw.memsize)" '/page size of/ { size = $8 } /^Anonymous/ { a = $3 } /^Pages purgeable/ { p = $3 }
+    /wired down/ { w = $4 } /occupied by compressor/ { c = $5 } END { printf "%.0f", (a - p + w + c) * size * 100 / total }')
+  disk=$(df -g "$HOME" | awk 'END { print $4 }')
+  cpu_lv=n; [ "$cpu" -ge 90 ] && cpu_lv=mid
+  # macOS fills memory on purpose, so its own pressure level decides, not the percentage
+  case "$(sysctl -n kern.memorystatus_vm_pressure_level)" in 4) mem_lv=crit ;; 2) mem_lv=mid ;; *) mem_lv=n ;; esac
+  # under 40 GB free this Mac stops responding
+  disk_lv=n; [ "$disk" -lt 60 ] && disk_lv=mid; [ "$disk" -lt 40 ] && disk_lv=crit
+  IFS='
+'
+  row=$(level_tokens cpu $cpu_lv "cpu $cpu%"; level_tokens mem $mem_lv "mem $mem%"; level_tokens disk $disk_lv "${disk}G free"; echo card_rule=)
+  # a worktree workspace nested under its repo gets no rule: herdr draws its "└─" on row 0
+  for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces | to_entries[]
+    | select(.key == 0 or .value.worktree.is_linked_worktree != true) | .value.workspace_id'); do
+    set --
+    for t in $row; do set -- "$@" --token "$t"; done
+    herdr workspace report-metadata "$ws" --source user:card --ttl-ms 30000 "$@" >/dev/null 2>&1
+    row=$(level_tokens cpu; level_tokens mem; level_tokens disk; echo "card_rule=┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
+  done
+  # with every agent idle nothing else refreshes the branch and worktree rows
+  sh "$here/card.sh" worktrees --throttle
   ;;
 codex-session)
   # ponytail: Codex reports only at SessionStart, so a branch switched later shows on the next session

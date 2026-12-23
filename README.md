@@ -38,16 +38,28 @@ The activity row never calls a session stalled, since a long build or test is no
 runs (its subagents' tools are left out), or, with no tool running, how long the transcript has
 been silent for 3m+, which can be long thinking or a hung API call.
 
-The Spaces panel shows state counts per workspace (`!1 ▸1 ○2 ⚑1`) and every linked worktree of
-the workspace's repo:
+The Spaces panel shows this Mac's load on top, then state counts per workspace (`!1 ▸1 ○2 ⚑1`), its
+branch and every linked worktree of its repo:
 
 ```
-● EDR · ▸2 ○1 · ▸11m
-  feat/stage1-agent-gateway ↑22
+cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
+  ● EDR · ▸2 ○1 · ▸11m
+  main · 587 behind origin         GitHub's main has 587 commits this folder lacks; `22 to push` is the reverse
   ● feat/windivert-sni             in use: a pane or a running subagent works in it
   ○ feat/block-notification-hel…   not merged yet, or no commit of its own yet
   ✓ feat/signed-policy             its commits are in the main checkout's HEAD or origin/HEAD
+┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄       the next workspace
+  ● TLR · ▸3 · ▸1h40m
 ```
+
+CPU turns yellow at 90%. Memory turns yellow or red when macOS reports memory pressure, whatever the
+percentage, because macOS fills memory on purpose. Free disk turns yellow under 60 GB and red under
+40 GB.
+
+herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config.toml` that prints
+nothing; if it stops, the row disappears within 30 s. `behind origin` and `to push` are as of the last
+`git fetch`. A checkout nobody pulls, because the work happens in worktrees, stays behind; that is
+harmless.
 
 When Claude's 5h or 7d
 quota passes 90%, the card adds a red `quota 7d 93% ↻4d3h` row.
@@ -58,7 +70,7 @@ Three plugins, no changes to herdr itself:
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo marker and popup, command awaiting approval, 90%+ quota alarm, worktree rows |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo marker and popup, command awaiting approval, 90%+ quota alarm, worktree rows, commits behind origin and to push, CPU / memory / free disk |
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort,
 context, quota), the session transcript (background subagents launched and not yet reported back,
@@ -107,6 +119,9 @@ mkdir -p ~/.config/herdr/agent-detection
 ln -s ~/dotfiles/herdr/agent-detection/claude.toml ~/.config/herdr/agent-detection/claude.toml
 herdr server reload-agent-manifests
 ```
+
+The height of the Agents panel is not in `config.toml`. Drag the line between Spaces and Agents;
+herdr saves it in `~/.local/state/herdr/client-shell/`.
 
 herdr-agent-usage writes `font-codepoint-map = U+E1A0-U+E1B6="Herdr Agent Icons Max"` into the
 Ghostty config. Ghostty keeps those quotes as part of the font name, finds no such font, and
