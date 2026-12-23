@@ -11,18 +11,21 @@ input=$(jq -n '
      gone: {branch: "x"}},
    snapshot: {
      workspaces: [{workspace_id: "w1", label: "쇼핑몰 앱"}, {workspace_id: "w2", label: "블로그"}],
-     tabs: [{tab_id: "t1", label: "1"}, {tab_id: "t2", label: "티켓 개발 회의록"}, {tab_id: "t3", label: "3"}, {tab_id: "t4", label: "1"}],
+     tabs: [{workspace_id: "w1", tab_id: "t1", label: "1"}, {workspace_id: "w1", tab_id: "t2", label: "티켓 개발 회의록"},
+       {workspace_id: "w1", tab_id: "t3", label: "3"}, {workspace_id: "w2", tab_id: "t4", label: "1"}, {workspace_id: "w2", tab_id: "t6", label: "7⠀옛 제목"}],
      agents: [
        agent("p2"; "w1"; "t2"; "idle"; "3"; "장바구니 속도 개선"),
        agent("p1"; "w1"; "t1"; "working"; "2"; "결제 재시도 테스트"),
        agent("p3"; "w1"; "t3"; "done"; "2.5"; "문서"),
        agent("p4"; "w2"; "t4"; "blocked"; "0"; "RSS 피드"),
-       {agent: "gemini", pane_id: "p5", workspace_id: "w2", tab_id: "t4", agent_status: "idle", tokens: {}}]}}')
+       agent("p6"; "w2"; "t6"; "idle"; "3"; "사진 정리"),
+       {agent: "gemini", pane_id: "p5", workspace_id: "w2", tab_id: "t9", agent_status: "idle", tokens: {}}]}}')
 # draw <input json> -> the rows of each card in the order config.toml shows them, without the empty ones; "C" is
 # the brand icon
 draw() {
   printf '%s' "$1" | jq -L "$here" -rf "$here/cards.jq" | while IFS= read -r l; do
-    printf '%s\n' "${l%%	*}"
+    case "$l" in tab*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
+    printf '%s\n' "$l" | cut -f2
     for k in card_group card_title card_where card_model card_todo card_quota card_last; do
       printf '%s\n' "$l" | tr '\t' '\n' | sed -n "s/^$k=\(..*\)/  \1/p"
     done
@@ -37,7 +40,6 @@ p1
   │ ⎇ feat/payment-retry
   │ C  Opus 5.6 · high
   │ ≡ 3/5 재시도 간격을 인자로…
-  │ quota 7d 51% ↻4d10h
   └ tab 1
 p3
   ⠀⠀✓ 문서
@@ -45,9 +47,18 @@ p3
   │ C  Sonnet 5.6 · medium
   └ tab 3
 p4
-  ━━ 블로그 ━━━━━━━━━━━━━━━━━━━━━━
+  ━━ needs you ━━━━━━━━━━━━━━━━━━━
   × RSS 피드
-  └ tab 1'
+  │ quota 7d 51% ↻4d10h
+  └ 블로그 · tab 1
+p6
+  ━━ 블로그 ━━━━━━━━━━━━━━━━━━━━━━
+  ○ 사진 정리
+  └ tab 2
+tab t1 1⠀결제 재시도 테…
+tab t3 3⠀문서
+tab t4 1⠀RSS 피드
+tab t6 2⠀사진 정리'
 got=$(draw "$input")
 if [ "$got" = "$want" ]; then echo "ok   cards"; else echo "FAIL cards"; printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"; fail=1; fi
 
@@ -58,13 +69,13 @@ if [ -z "$wide" ]; then echo "ok   no row is too wide"; else echo "FAIL too wide
 
 # a card that already shows all of this is left alone, so a run without news calls herdr for nothing
 same=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjson in "$input" '
-  reduce (inputs | split("\t")) as $l ($in; reduce $l[1:][] as $t (.; ($t | index("=")) as $i
-    | (.snapshot.agents[] | select(.pane_id == $l[0])) |= if $t[:$i] == "display_agent" then .display_agent = $t[$i + 1:] else .tokens[$t[:$i]] = $t[$i + 1:] end))')
+  reduce (inputs | split("\t")) as $l ($in; if $l[0] == "tab" then (.snapshot.tabs[] | select(.tab_id == $l[1]).label) = $l[2] else reduce $l[2:][] as $t (.; ($t | index("=")) as $i
+    | (.snapshot.agents[] | select(.pane_id == $l[1])) |= if $t[:$i] == "display_agent" then .display_agent = $t[$i + 1:] else .tokens[$t[:$i]] = $t[$i + 1:] end) end)')
 got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq")
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 
 # when the agent stops, its open rows are cleared
 got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '|')
-want='p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo='
+want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo='
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 exit $fail

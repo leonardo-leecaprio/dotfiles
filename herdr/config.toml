@@ -79,6 +79,8 @@ codex = [
 ]
 
 [keys]
+# the n-th card from the top; the first is the one that waits for you, when any does
+focus_agent = "prefix+shift+1..9"
 
 [[keys.command]]
 key = "prefix+shift+r"

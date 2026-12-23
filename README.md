@@ -28,10 +28,16 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
   └ tab 4 · 2h · ctx 58% ▰▰▰▱▱
 ```
 
-Inside a workspace the most urgent card comes first (blocked, then done, working, idle), as
-herdr-agent-inbox ranks them. Its Inbox view sorts across workspaces, so `card.sh cards` sets a
+An agent that waits for an answer moves to the top of the panel, under `━━ needs you ━━━`, whatever its
+workspace, and `prefix+shift+1` goes to it (`prefix+shift+2` to the second card, and so on). Inside a workspace
+the most urgent card comes first (done, then working, idle), as herdr-agent-inbox ranks them. Its Inbox view sorts
+across workspaces, so `card.sh cards` sets a
 view that groups by workspace first, on every statusline refresh and agent state change. Each session records its
 own facts in `~/.local/state/herdr-card/facts-<pane>`; `cards.jq` turns them and one herdr snapshot into every card.
+
+A tab that has only its number gets the session title after it, `3 매뉴얼 작성`, because herdr's alerts and tab bar
+know an agent by its tab. A name typed by hand stays. On a phone-sized terminal herdr draws its own list instead of
+the cards; it shows the title too.
 
 herdr alone decides when to alert: `[ui.toast] delivery = "terminal"` sends one desktop notification when an
 agent stops or waits for an answer. herdr reads the whole Claude screen, so an agent whose turn has ended
@@ -91,8 +97,9 @@ Five plugins, no changes to herdr itself:
 The spinner runs one `herdr` command per working card and frame. At 0.4 s per frame and six working cards
 that is about 12% of one core, estimated from a measurement at 0.25 s.
 
-Heeler gives the paired phone a full SSH login: its key is a line in `~/.ssh/authorized_keys`. Its own
-notifications stay off, because they also come while somebody works over SSH; `card.sh phone` sends the alerts.
+Heeler gives the paired phone a full SSH login: its key is a line in `~/.ssh/authorized_keys`. Turn this Mac off
+under Settings > Notifications in Heeler. It is on for every new Mac, and those alerts also come while somebody
+works over SSH; `card.sh phone` sends the alerts.
 
 The look is Hanji Light: `[theme.custom]` and the row colours in `herdr/config.toml`, and the block between
 `BEGIN look` and `END look` in `ghostty/config.ghostty`. A Claude session keeps the text colours of the
@@ -106,7 +113,7 @@ and Claude hooks (approvals). Its `configure` action adds the
 hooks with `|| true`, so a broken script never blocks Claude; `uninstall` removes them.
 
 Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes), `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,
-`prefix+g` go to any agent.
+`prefix+g` go to any agent, `prefix+shift+1..9` to the n-th card.
 
 ### Set up on a new machine
 
@@ -139,7 +146,9 @@ herdr plugin install hasuwini77/herdr-spinner --ref b48615b1ad15657a01376d0fd52c
 echo '{ "style": "circle", "intervalMs": 400, "logos": false }' > "$(herdr plugin config-dir hasuwini77.spinner)/config.json"
 herdr plugin action invoke restart --plugin hasuwini77.spinner
 herdr plugin install ZingerLittleBee/Heeler --ref 63db479e402b0abfb9e7f47e7eb52c1912094796 --yes
-herdr plugin action invoke heeler.pair   # then scan the QR code in the Heeler app
+# in a window of at least 105x40: tick the 100.x (Tailscale) address with Space, press Enter, scan the QR code in
+# the Heeler app. Only the ticked addresses go to the phone, and the Wi-Fi one that is ticked works at home only.
+herdr plugin action invoke heeler.pair
 
 # 4. config last (the plugin installs above rewrite parts of it)
 cp ~/dotfiles/herdr/config.toml ~/.config/herdr/config.toml

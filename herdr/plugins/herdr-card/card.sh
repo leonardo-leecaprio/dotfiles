@@ -177,7 +177,7 @@ push() {
   iv=$(openssl rand -hex 8)
   text=$(jq -cn --arg t "$1" --arg b "$2" '{title: $t, body: $b, group: "herdr"}' |
     openssl enc -aes-256-cbc -K "$(printf %s "$secret" | xxd -p -c 64)" -iv "$(printf %s "$iv" | xxd -p -c 64)" -base64 -A) || return 1
-  curl -fsS -m 10 --data-urlencode "ciphertext=$text" --data-urlencode "iv=$iv" "$url" >/dev/null
+  curl -fsS -m 10 --retry 5 --retry-all-errors --retry-max-time 300 --data-urlencode "ciphertext=$text" --data-urlencode "iv=$iv" "$url" >/dev/null
 }
 
 # last_input -> when a key was last pressed in any terminal attached to herdr, over SSH too; 0 with none
@@ -316,8 +316,9 @@ todo-popup)
   ;;
 cards)
   # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
-  # so set a view that groups by workspace first, on every run; card_head=0 pins a group's top card.
-  printf '%s\n' '{"id":"card:view","method":"agent.view.set","params":{"source":"user:card","label":"Spaces","sort":[{"field":"workspace_order","order":"asc"},{"field":{"token":"card_head"},"order":"asc"},{"field":{"token":"rank"},"order":"asc"},{"field":"state_change_seq","order":"desc"}]}}' |
+  # so set a view that groups by workspace first, on every run. card_pin=0 puts agents that wait for an answer
+  # above all groups, card_head=0 pins a group's top card.
+  printf '%s\n' '{"id":"card:view","method":"agent.view.set","params":{"source":"user:card","label":"by space","sort":[{"field":{"token":"card_pin"},"order":"asc"},{"field":"workspace_order","order":"asc"},{"field":{"token":"card_head"},"order":"asc"},{"field":{"token":"rank"},"order":"asc"},{"field":"state_change_seq","order":"desc"}]}}' |
     nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" >/dev/null 2>&1
   snapshot=$(herdr api snapshot 2>/dev/null) || exit 0
   set -f # a title may hold a "*"
@@ -330,13 +331,14 @@ cards)
       # shellcheck disable=SC2086
       set -- $line
       IFS=' '
-      pane=$1; shift
+      kind=$1 id=$2; shift 2
+      [ "$kind" = tab ] && { herdr tab rename "$id" "$1" >/dev/null 2>&1; continue; }
       n=$#
       while [ "$n" -gt 0 ]; do
         case "$1" in display_agent=*) set -- "$@" --display-agent "${1#*=}" ;; *) set -- "$@" --token "$1" ;; esac
         shift; n=$((n - 1))
       done
-      herdr pane report-metadata "$pane" --source user:card "$@" >/dev/null 2>&1
+      herdr pane report-metadata "$id" --source user:card "$@" >/dev/null 2>&1
     done
   ;;
 worktrees)
@@ -463,7 +465,7 @@ phone)
       [ "$last" -gt $((stopped + 60)) ] && exit 0
       [ $(( $(date +%s) - last )) -ge 180 ] && break
     done
-    push "$(printf '%s' "$agent" | jq -r '.result.agent.terminal_title_stripped // "herdr"')" "$text"
+    push "$(printf '%s' "$agent" | jq -r '.result.agent.terminal_title_stripped // "herdr"')" "$text" || date '+%F %T no alert sent' >> "$state/phone-failed"
   ) >/dev/null 2>&1 &
   ;;
 configure)
