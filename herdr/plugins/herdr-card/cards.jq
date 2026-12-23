@@ -19,13 +19,15 @@ include "card-text";
 | ($in.snapshot.workspaces | map(.workspace_id)) as $order
 | ($in.snapshot.workspaces | INDEX(.workspace_id)) as $spaces
 | ($in.snapshot.tabs | group_by(.workspace_id) | map(to_entries[] | .value + {place: (.key + 1)}) | INDEX(.tab_id)) as $tabs
-# agents that wait for an answer form the first group, and finished ones nobody has looked at or settled the second,
-# whatever their workspace; the others go by workspace
+# the groups, top to bottom: agents that wait for an answer, finished ones nobody has looked at or settled, the
+# working ones by workspace, then all at rest, idle before settled. When the cards do not fit, the ones that need
+# nothing are the ones cut off
 | [$in.snapshot.agents[] | select(.agent == "claude" or .agent == "codex")
-    | . + {pin: (if .agent_status == "blocked" then "0" elif .agent_status == "done" and .tokens.flag != "⚑" then "1" else "2" end)}]
-| (group_by(if .pin == "2" then .workspace_id else .pin end)
+    | . + {pin: (if .agent_status == "blocked" then "0" elif .agent_status == "working" then "2" elif .tokens.flag == "⚑" then "4"
+        elif .agent_status == "done" then "1" else "3" end)}]
+| (group_by(if .pin == "2" then .workspace_id elif .pin > "2" then "rest" else .pin end)
     # the top card of a group is the most urgent one, as herdr-agent-inbox ranks them; it carries the group's name
-    | map(min_by([(.workspace_id as $w | if .pin == "2" then 0 else $order | index($w) end), .tokens.rank // "9"]).pane_id)) as $heads
+    | map(min_by([.pin, (.workspace_id as $w | if .pin == "2" then 0 else $order | index($w) end), .tokens.rank // "9"]).pane_id)) as $heads
 # a total above cards that do not all fit says that some are below
 | ["view", ($in.snapshot.agents | marks | if . == "" then "by space" else . end)],
   (.[]
@@ -47,7 +49,7 @@ include "card-text";
         card_pin: .pin,
         card_head: (if $head then "0" else "1" end),
         # only the group that waits has a heavy line
-        card_group: (if $head then {"0": ["━", "needs you"], "1": ["─", "finished"]}[.pin] // ["─", ($space | fit(24))] | . as [$l, $name]
+        card_group: (if $head then {"0": ["━", "needs you"], "1": ["─", "finished"], "3": ["─", "at rest"], "4": ["─", "at rest"]}[.pin] // ["─", ($space | fit(24))] | . as [$l, $name]
           | $l * 2 + " " + $name + " " | . + $l * ([32 - cols, 1] | max) else "" end),
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
         card_title: ((if $head then "" else $blank * 2 end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),

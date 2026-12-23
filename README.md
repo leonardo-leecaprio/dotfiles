@@ -12,7 +12,7 @@
 
 ## herdr agent sidebar
 
-Each Claude or Codex agent shows as a card, grouped by workspace:
+Each Claude or Codex agent shows as a card. Working agents are grouped by workspace:
 
 ```
 ── EDR ───────────────────────   workspace, on its most urgent card
@@ -34,8 +34,9 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
 
 An agent that waits for an answer moves to the top of the panel, under `━━ needs you ━━━`, whatever its workspace.
 A finished agent nobody has looked at yet comes next, under `── finished ──`, until you open it or settle it
-(`prefix+m`). Inside a workspace the most urgent card comes first (working, then idle), as herdr-agent-inbox ranks them.
-That plugin sorts across workspaces, so `card.sh cards` sets a view that groups by workspace first, on every
+(`prefix+m`). Then come the working agents by workspace, and last, under `── at rest ──`, every idle or settled agent,
+with its workspace on its last row. When the cards do not fit, the ones cut off are those that need nothing.
+herdr-agent-inbox sorts by urgency across workspaces, so `card.sh cards` sets a view with this order on every
 refresh. Its label, at the right of the `agents` head, counts all agents in the marks of the cards (`×2 ✓1 ◐4 ○2`):
 a total larger than the cards in sight means some are further down.
 

@@ -34,8 +34,9 @@ draw() {
 }
 want='view ×1 ✓1 ◐1 ○2 ⚑1
 p2
-  ⠀⠀○ 장바구니 속도 개선
-  └ 티켓 개발…
+  ── at rest ─────────────────────
+  ○ 장바구니 속도 개선
+  └ 쇼핑몰 앱
 p1
   ── 쇼핑몰 앱 ───────────────────
   ◐ 결제 재시도 테스트
@@ -57,9 +58,8 @@ p4
   │ ⌥ fix/rss-date
   └ 블로그
 p6
-  ── 블로그 ──────────────────────
-  ○ 사진 정리
-  └ tab 2
+  ⠀⠀○ 사진 정리
+  └ 블로그
 tab t1 1⠀결제 재시도 테…
 tab t3 3⠀문서
 tab t4 1⠀RSS 피드
@@ -91,15 +91,15 @@ got=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' |
 want='장바구니 속도 개선|결제 재시도 테스트|✓ 문서|$ git push origin fix/rss-date --force-with-lease && echo done now|사진 정리'
 if [ "$got" = "$want" ]; then echo "ok   the names in the phone list"; else echo "FAIL phone list: $got"; fail=1; fi
 
-# when the agent stops, its open rows are cleared
-got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -v '^view' | tr '\t' '|')
-want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=
+# when the agent stops, its open rows are cleared and it goes to the cards at rest, with its workspace
+got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -E '^(pane	p1|workspace)' | tr '\t' '|')
+want='pane|p1|card_pin=3|card_group=── at rest ─────────────────────|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=|card_last=└ 쇼핑몰 앱
 workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 
-# a finished agent that was settled by hand goes back to its workspace
+# a finished agent that was settled by hand goes to the cards at rest, after the idle ones
 got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p3").tokens.flag) = "⚑"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '|' | cut -d'|' -f4-)
-if [ "$got" = 'card_pin=2|card_head=1|card_title=⠀⠀✓ 문서|card_last=└ tab 3' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
+if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_last=└ 쇼핑몰 앱' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
 
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
