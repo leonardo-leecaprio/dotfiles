@@ -205,6 +205,14 @@ got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^car
 want='○ feat/fresh|○ feat/open|✓ feat/merged'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
+# the todo row of a Claude Code session: TaskCreate results name each task, TaskUpdate moves it on or deletes it
+k="$T/k.jsonl"; r() { printf '{"type":"user","message":{"content":[{"type":"tool_result","content":%s}]}}\n' "$1" >> "$k"; }
+u() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"%s","status":"%s"}}]}}\n' "$1" "$2" >> "$k"; }
+: > "$k"; r '"Task #1 created successfully: a"'; r '[{"type":"text","text":"Task #2 created successfully: b c"}]'; r '"Task #3 created successfully: x"'
+r '"File created successfully at: /f"'; u 1 completed; u 2 in_progress; u 3 deleted
+hook session "{\"transcript_path\":\"$k\"}"; got=$(jq -r .plan "$S/facts-p1")
+if [ "$got" = '≡ 2/2 b c' ]; then echo "ok   tasks: $got"; else echo "FAIL tasks: $got"; fail=1; fi
+
 # configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away
 mkdir -p "$T/.claude"; echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"statusLine":{"type":"command","command":"old line"}}' > "$T/.claude/settings.json"
 j() { jq -r '[(.hooks | to_entries[] | .key + ":" + ([.value[].hooks[].command | if test("card.sh") then "card" else . end] | join("+"))), .model, (.statusLine.command | if test("card.sh") then "card" else . end)] | join(" ")' "$T/.claude/settings.json"; }

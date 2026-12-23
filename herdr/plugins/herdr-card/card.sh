@@ -113,7 +113,7 @@ doing() {
 # scan <transcript> -> its lines that running_subagents, running_shells, shell_row and plan look for. A
 # transcript grows to tens of MB, and one pass of perl takes a fifth of the time of a grep -o.
 scan() {
-  LC_ALL=C perl -ne 'print if /<task-id>|Async agent launched successfully|Command running in background with ID: |"run_in_background":true|mcp__ccd_turn__update_plan/' "$1" 2>/dev/null
+  LC_ALL=C perl -ne 'print if /<task-id>|Async agent launched successfully|Command running in background with ID: |"run_in_background":true|mcp__ccd_turn__update_plan|"name":"(TodoWrite|TaskUpdate)"|created successfully: /' "$1" 2>/dev/null
 }
 
 # running_subagents <transcript> <its scan> -> ids of background subagents launched and not yet reported back.
@@ -162,21 +162,35 @@ shell_row() {
     | "& " + ((.description // .command) | gsub("\\s+"; " ")) | line($tail)' -r --arg id "$id" --arg tail " · $(dur $(( $(date +%s) - born )))$more" 2>/dev/null | head -1
 }
 
-# plan <transcript or its scan> -> "≡ 5/8" (or "≡ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
-# Claude app shows, replayed from its update_plan calls (items replaces the list, advance moves to the
-# next pending step, done/start mark steps by their 1-based number)
+# plan <transcript or its scan> -> "≡ 5/8" (or "≡ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the session's todo
+# list, replayed in order from Claude Code's task tools (a TaskCreate result names the new task's number and
+# subject, TaskUpdate sets its status), its older TodoWrite (the whole list each time), or the Claude app's
+# update_plan (items replaces the list, advance moves to the next pending step, done/start mark steps by their
+# 1-based number)
 plan() {
   [ -f "$1" ] || return 0
-  grep '"name":"mcp__ccd_turn__update_plan"' "$1" | jq -rs '
+  grep -E '"name":"(mcp__ccd_turn__update_plan|TodoWrite|TaskUpdate)"|created successfully: ' "$1" | jq -rs '
     def mark($i; $s): if $i >= 1 and $i <= length then .[$i - 1].status = $s else . end;
-    reduce (.[] | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use" and .name == "mcp__ccd_turn__update_plan") | .input) as $in ([];
-      if $in.items then $in.items
-      elif $in.advance then
-        (map(.status) | index("in_progress")) as $c | (if $c then .[$c].status = "completed" else . end)
-        | ([to_entries[] | select(.key > ($c // -1) and .value.status == "pending") | .key] | first) as $n
-        | (if $n then .[$n].status = "in_progress" else . end)
-      else reduce ($in.done // [])[] as $i (.; mark($i; "completed")) | if $in.start then mark($in.start; "in_progress") else . end
-      end)
+    def task: if type == "string" then . else map(.text? // empty) | join("") end
+      | split("\n")[0] | capture("^Task #(?<id>[0-9]+) created successfully: (?<content>.+)$");
+    reduce (.[] | .message.content[]? | objects
+        | if .type == "tool_use" then {tool: .name, in: .input} elif .type == "tool_result" then {tool: "TaskCreate", in: (.content | task)}? else empty end
+      ) as $e ([];
+      $e.in as $in
+      | if $e.tool == "mcp__ccd_turn__update_plan" then
+          if $in.items then $in.items
+          elif $in.advance then
+            (map(.status) | index("in_progress")) as $c | (if $c then .[$c].status = "completed" else . end)
+            | ([to_entries[] | select(.key > ($c // -1) and .value.status == "pending") | .key] | first) as $n
+            | (if $n then .[$n].status = "in_progress" else . end)
+          else reduce ($in.done // [])[] as $i (.; mark($i; "completed")) | if $in.start then mark($in.start; "in_progress") else . end
+          end
+        elif $e.tool == "TodoWrite" then $in.todos // [] | map({content, status})
+        elif $e.tool == "TaskCreate" then . + [{id: $in.id, content: $in.content, status: "pending"}]
+        elif $e.tool == "TaskUpdate" then ($in.taskId | tostring) as $id
+          | if $in.status == "deleted" then map(select(.id != $id))
+            else map(if .id == $id then .status = ($in.status // .status) | .content = ($in.subject // .content) else . end) end
+        else . end)
     | select(length > 0)
     | (map(.status) | index("in_progress")) as $c
     | (if $c then "≡ \($c + 1)/\(length)" else "≡ \(map(select(.status == "completed")) | length)/\(length) done" end),

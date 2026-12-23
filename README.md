@@ -43,8 +43,8 @@ runs (its subagents' tools are left out), or, with no tool, subagent or shell ru
 been silent for 3m+, which can be long thinking or a hung API call.
 
 `herdr-card` reads what only the agent knows: Claude's statusLine input (model, effort, context, quota), the
-session transcript (background subagents launched and not yet reported back, and the todo list replayed from the
-Claude app's `update_plan` calls) and Claude's hooks (the tool at work, the command or question that waits). Each
+session transcript (background subagents launched and not yet reported back, and the todo list replayed from
+Claude Code's `TaskCreate` and `TaskUpdate`, its older `TodoWrite`, or the Claude app's `update_plan`) and Claude's hooks (the tool at work, the command or question that waits). Each
 session records its own facts in `~/.local/state/herdr-card/`; `cards.jq` turns them and one herdr snapshot into
 every card. The `configure` action adds the hooks with `|| true`, so a broken script never blocks Claude;
 `uninstall` removes them.
@@ -135,7 +135,7 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
 |---|---|
 | `prefix+shift+1..9` | go to the n-th card; the first is the one that waits for you, when any does |
 | `prefix+g` | go to any agent |
-| `prefix+t` | todo list of the focused agent, opened under it; any key closes it. Only a session that worked in the Claude app has one |
+| `prefix+t` | todo list of the focused agent, opened under it; any key closes it. A session that never made a todo list has none |
 | `prefix+m`, `prefix+shift+m` | settle the agent, mark it unread |
 | `prefix+i` | inbox popup |
 
