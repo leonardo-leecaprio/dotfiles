@@ -125,6 +125,9 @@ asks() { hook ask "$1"; hook tool '{"agent_id":"a1","tool_use_id":"u9","tool_nam
   got=$(jq -r '.pane + " " + .ask' "$T/.local/state/herdr-card/ask-p1"); if [ "$got" = "p1 $2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi; }
 asks '{"tool_name":"Bash","tool_input":{"command":"cd /r && git push --force","description":"push"}}' '$ git push --force'
 asks '{"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"영어판도 만들까요?"}]}}' '? 영어판도 만들까요?'
+long='git -C /r commit -m \"fix(herdr): the guard counts every option and a group closes\" && git push --force origin main'
+asks "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$long\"}}" '$ git -C /r commit -m "fix(herdr): the guard counts every option and a group closes" && git push --force origin main'
+asks "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$long && $long\"}}" '$ git -C /r commit -m "fix(herdr): the guard counts every option and a group closes" && git push --force origin main &&…'
 asks '{"tool_name":"mcp__x__y","tool_input":{"questions":["a"],"command":["b"]}}' '$ ["b"]'
 
 # a tool of a minute or more had a row to clear, a shorter one has not, and a subagent'"'"'s tool leaves the row
@@ -142,9 +145,12 @@ hook ask '{"agent_id":"a1","tool_name":"Read"}'; hook activity '{"hook_event_nam
 # the tool it asked about has run, so it is answered; another tool beside it has not answered anything
 hook ask '{"tool_name":"Bash","tool_input":{"command":"make"}}'; hook activity '{"tool_use_id":"x","tool_name":"Bash","tool_input":{"command":"ls"}}'; got="$got|$(jq -r .ask "$q")"
 hook activity '{"tool_use_id":"y","tool_name":"Bash","tool_input":{"command":"make"}}'; got="$got|$(ls "$q" 2>/dev/null)"
+# a subagent that reads the file has not answered whether the main agent may change it
+hook ask '{"tool_name":"Edit","tool_input":{"file_path":"/r/m.rs"}}'; hook activity '{"agent_id":"a1","tool_name":"Read","tool_input":{"file_path":"/r/m.rs"}}'; got="$got$(jq -r .ask "$q")"
+hook activity '{"tool_name":"Edit","tool_input":{"file_path":"/r/m.rs"}}'; got="$got$(ls "$q" 2>/dev/null)"
 hook ask '{"hook_event_name":"Elicitation","message":"Your name"}'; got="$got|$(jq -r .ask "$q")"
 hook activity '{"hook_event_name":"Interrupt","reason":"permission_denied"}'; got="$got|$(ls "$q" 2>/dev/null)"
-if [ "$got" = '|$ Read|$ make||? Your name|' ]; then echo "ok   questions, asked and answered"; else echo "FAIL questions: $got"; fail=1; fi
+if [ "$got" = '|$ Read|$ make|$ /r/m.rs|? Your name|' ]; then echo "ok   questions, asked and answered"; else echo "FAIL questions: $got"; fail=1; fi
 # the row of a tool that died with another session does not come back
 hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_title='
 if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else echo "ok   a tool of another session is forgotten"; fi

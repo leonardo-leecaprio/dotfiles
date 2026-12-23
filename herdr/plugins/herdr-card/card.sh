@@ -25,10 +25,12 @@ text() { prog=$1; shift; jq -L "$here" "include \"card-text\"; $prog" "$@"; }
 # put <file>: write stdin to it in one step, so nobody reads half of it
 put() { cat > "$state/new.$$" && mv "$state/new.$$" "$1"; }
 
-# a tool call in one line: the question it asks, or its command without the folder changes and variables before it
+# what: a tool call in one line: the question it asks, or its command without the folder changes and variables before
+# it. ask: as much of it as four rows of a card hold
 what='def what: ((.tool_input.questions[0]?.question? // .message | strings | "? " + .)
     // "$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name | tostring))
-  | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ");'
+  | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ");
+  def ask: what | if length > 120 then .[0:119] + "…" else . end;'
 
 # meter <used percent> -> "ctx 27% ▰▱▱▱▱"; a row that runs out of room loses the bar first
 meter() {
@@ -312,7 +314,7 @@ tool)
 ask)
   # what an agent, or a subagent of it, wants an answer to; cards.jq shows it while herdr calls the agent blocked
   [ -n "$HERDR_PANE_ID" ] || exit 0
-  jq -c --arg pane "$HERDR_PANE_ID" "$what"' {$pane, ask: what[0:80], sub: (.agent_id != null)}' | put "$state/ask-$HERDR_PANE_ID"
+  jq -c --arg pane "$HERDR_PANE_ID" "$what"' {$pane, ask: ask, by: [.agent_id, .tool_name], sub: (.agent_id != null)}' | put "$state/ask-$HERDR_PANE_ID"
   ;;
 activity)
   [ -n "$HERDR_PANE_ID" ] || exit 0
@@ -320,7 +322,7 @@ activity)
   # a question is answered when the tool it was about has run, or refused (Interrupt), or with the turn; then a
   # subagent may still wait
   [ -f "$ask" ] && printf '%s' "$in" | jq -e --slurpfile ask "$ask" "$what"' $ask[0] as $a
-    | if .hook_event_name == "Stop" then $a.sub | not elif .hook_event_name == "Interrupt" then true else what[0:80] == $a.ask end' >/dev/null 2>&1 && rm -f "$ask"
+    | if .hook_event_name == "Stop" then $a.sub | not elif .hook_event_name == "Interrupt" then true else ask == $a.ask and [.agent_id, .tool_name] == $a.by end' >/dev/null 2>&1 && rm -f "$ask"
   # the main agent's tool or turn ended; a subagent's tool, or one that ran beside the tool in the row, leaves the
   # row alone. It only shows from a minute on, so most tools have nothing to clear.
   [ -f "$run" ] && printf '%s' "$in" | jq -e --arg id "$(head -1 "$run")" '.agent_id == null and (.tool_use_id // $id) == $id' >/dev/null 2>&1 || exit 0

@@ -6,16 +6,24 @@
 IFS=:
 for d in $PATH; do real=$d/herdr; [ -x "$real" ] && ! [ "$real" -ef "$0" ] && break; done
 unset IFS
-case "$1 $2" in
-"workspace close" | "tab close" | "pane close" | "server stop" | "session stop" | "session delete" | "worktree remove") ;;
+sock="${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" default="$HOME/.config/herdr/herdr.sock" words=$*
+# a session is picked by its name, whatever HERDR_SOCKET_PATH says; the live one is called default
+case "$words" in
+"--session default "* | "--session=default "*) sock=$default; words=${words#*default } ;;
+--session*) exec "$real" "$@" ;;
+esac
+case "$words " in
+"workspace close "* | "tab close "* | "pane close "* | "server stop "* | "worktree remove "*) ;;
+"session stop "*" default "* | "session stop default "*) sock=$default ;;
 *) exec "$real" "$@" ;;
 esac
 live=$(eval echo "~$(id -un)")/.config/herdr/herdr.sock
-if [ -t 0 ] || [ -n "$HERDR_CLOSE_AGENTS" ] || ! [ "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" -ef "$live" ]; then exec "$real" "$@"; fi
-# the agents in the named workspace, tab or pane; all of them when the command names none
-agents=$("$real" api snapshot 2>/dev/null | jq -r '.result.snapshot | ([.workspaces[].workspace_id, .tabs[].tab_id, .panes[]?.pane_id, .agents[].pane_id]) as $known
-  | ($ARGS.positional | map(select(. as $id | $known | index($id)))) as $ids
-  | .agents[] | select(($ids | length) == 0 or ([.workspace_id, .tab_id, .pane_id] | any(. as $id | $ids | index($id)))) | "  \(.pane_id) \(.agent_status) \(.terminal_title_stripped // .agent)"' --args "$@")
+# a terminal means a person, unless an agent opened it
+if [ -t 0 ] && [ -z "$CLAUDECODE$CODEX_THREAD_ID" ] || [ -n "$HERDR_CLOSE_AGENTS" ] || ! [ "$sock" -ef "$live" ]; then exec "$real" "$@"; fi
+# the agents in the named workspace, tab or pane; all of them when the command names none, or a whole group
+agents=$(HERDR_SOCKET_PATH=$sock "$real" api snapshot 2>/dev/null | jq -r '.result.snapshot | ([.workspaces[].workspace_id, .tabs[].tab_id, .panes[]?.pane_id, .agents[].pane_id]) as $known
+  | ($ARGS.positional | if index("--group") then [] else map(select(. as $id | $known | index($id))) end) as $ids
+  | .agents[] | select(($ids | length) == 0 or ([.workspace_id, .tab_id, .pane_id] | any(. as $id | $ids | index($id)))) | "  \(.pane_id) \(.agent_status) \(.terminal_title_stripped // .agent)"' --args -- "$@" 2>/dev/null) || agents="  (the agents could not be listed)"
 [ -n "$agents" ] || exec "$real" "$@"
 printf 'herdr: refused, "%s" would end these running agents of the live server:\n%s\nA test needs its own HERDR_SOCKET_PATH. If the user asked for this, run it with HERDR_CLOSE_AGENTS=1.\n' "$*" "$agents" >&2
 exit 1
