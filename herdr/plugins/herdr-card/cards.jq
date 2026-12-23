@@ -29,7 +29,7 @@ include "text";
     | (.agent_status == "working" or .agent_status == "blocked") as $open
     # what the agent asks, in two rows. The file keeps the last question of the pane, which may be long answered
     | (if .pin == "0" and .agent == "claude" then $fact.ask // "" else "" end) as $ask
-    | ($ask | wrap(29)) as $lines
+    | ($ask | if startswith("$") then cut(29) else wrap(29) end) as $lines
     | {
         # herdr's phone layout ignores the rows and lists this name after the tab and the state. It calls an agent
         # idle that finished while nobody was attached
@@ -60,10 +60,10 @@ include "text";
     | "\($tab.place)" + $blank + ((.terminal_title_stripped // .agent) | fit(16))
     | select(. != $tab.label)
     | ["tab", $tab.tab_id, .]),
-  # the same marks as on the cards, the most urgent first
+  # the same marks as on the cards, the most urgent first; ● and ⚑ are an idle agent marked unread or settled by hand
   ($in.snapshot.workspaces[] | . as $w
-    | ([$in.snapshot.agents[] | select(.workspace_id == $w.workspace_id) | $icon[.agent_status] // "○"] | group_by(.) | map({(.[0]): length}) | add // {}) as $n
-    | [("×", "✓", "◐", "○") | select($n[.]) | . + ($n[.] | tostring)] | join(" ")
+    | ([$in.snapshot.agents[] | select(.workspace_id == $w.workspace_id) | $icon[.agent_status] // .tokens.flag // "○"] | group_by(.) | map({(.[0]): length}) | add // {}) as $n
+    | [("×", "✓", "●", "◐", "○", "⚑") | select($n[.]) | . + ($n[.] | tostring)] | join(" ")
     | select(. != ($w.tokens.card_count // ""))
     | ["workspace", $w.workspace_id, "card_count=" + .])
 | map(gsub("[\t\r\n]"; " ")) | join("\t")

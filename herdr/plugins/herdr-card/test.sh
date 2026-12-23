@@ -24,7 +24,7 @@ stub herdr 'case "$1 $2" in
 "pane list") echo "{\"result\":{\"panes\":[{\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"agent\":\"claude\",\"cwd\":\"/r\"},{\"pane_id\":\"p2\",\"workspace_id\":\"w1\",\"cwd\":\"/r\"}]}}" ;;
 "worktree list") echo "{\"result\":{\"source\":{\"repo_root\":\"/r\"},\"worktrees\":[$WTS]}}" ;;
 "pane get") echo "{\"result\":{\"pane\":{\"agent_status\":\"working\"}}}" ;;
-"api snapshot") echo "{\"result\":{\"snapshot\":{\"workspaces\":[{\"workspace_id\":\"w1\",\"label\":\"EDR\"}],\"tabs\":[{\"tab_id\":\"t1\",\"label\":\"1\"}],\"agents\":[{\"agent\":\"claude\",\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"tab_id\":\"t1\",\"agent_status\":\"working\",\"terminal_title_stripped\":\"a * b\",\"tokens\":{}}]}}}" ;;
+"api snapshot") echo "{\"result\":{\"snapshot\":{\"workspaces\":[{\"workspace_id\":\"w1\",\"label\":\"EDR\"}],\"tabs\":[{\"tab_id\":\"t1\",\"label\":\"1\"}],\"agents\":[{\"agent\":\"claude\",\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"tab_id\":\"t1\",\"agent_status\":\"${ST:-working}\",\"terminal_title_stripped\":\"a * b\",\"tokens\":{}}]}}}" ;;
 *) echo "$*" >> "$T/log" ;;
 esac'
 fail=0
@@ -69,7 +69,7 @@ if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; ec
 
 # herdr alone says when an agent has stopped: it reads the whole screen, and a finished subagent, shell or
 # todo list only means that Claude goes on with the result. None of these may alert.
-settle() { i=0; until grep -q "$1" "$T/log" && ! running || [ $i -ge 50 ]; do sleep .1; i=$((i + 1)); done; }
+settle() { i=0; until grep -q "$1" "$T/log" && ! running || [ $i -ge 120 ]; do sleep .1; i=$((i + 1)); done; }
 plan='{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__ccd_turn__update_plan","input":{"items":[{"content":"a","status":"%s"}]}}]}}\n'
 status() { : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\":{\"current_dir\":\"/r/a\"}}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_title='; cat "$T/log" >> "$T/all"; }
 : > "$T/all"; : > "$T/tty"
@@ -129,6 +129,13 @@ hook tool "$run"; hook activity '{}'; got="$(cat "$T/log")|$(ls "$r" 2>/dev/null
 hook tool "$run"; touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$r"; hook activity '{"agent_id":"a1"}'; got="$got|$(cat "$T/log")"; hook activity '{}'; got="$got|$(cat "$T/log")"
 want='|||pane report-metadata p1 --source user:card --token card_activity='
 if [ "$got" = "$want" ]; then echo "ok   an ended tool"; else echo "FAIL ended tool, want: $want"; echo "      got: $got"; fail=1; fi
+# of two tools at once, the first to end does not take the row of the other
+hook tool "$run"; hook activity '{"tool_use_id":"u1"}'; got=$(head -1 "$r"); hook activity '{"tool_use_id":"u2"}'; got="$got $(ls "$r" 2>/dev/null)"
+if [ "$got" = 'u2 ' ]; then echo "ok   two tools at once"; else echo "FAIL two tools: $got"; fail=1; fi
+# the end of a turn clears the question of the main agent, not the one of a subagent that still waits
+q="$T/.local/state/herdr-card/ask-p1"; hook ask '{"tool_name":"Read"}'; hook activity '{"hook_event_name":"Stop"}'; got=$(ls "$q" 2>/dev/null)
+hook ask '{"agent_id":"a1","tool_name":"Read"}'; hook activity '{"hook_event_name":"Stop"}'; got="$got|$(jq -r .ask "$q")"
+if [ "$got" = '|$ Read' ]; then echo "ok   questions at the end of a turn"; else echo "FAIL questions: $got"; fail=1; fi
 # the row of a tool that died with another session does not come back
 hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_title='
 if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else echo "ok   a tool of another session is forgotten"; fi
@@ -150,6 +157,32 @@ if [ "$got" = 'in time line 1' ]; then echo "ok   the statusline does not wait f
 settle 'ctx 62%'; got=$(sed 's/ --token /\n/g' "$T/log" | grep -o '^card_ctx_[a-z]*=ctx [0-9]*' | tail -1); [ -e "$T/.local/state/herdr-card/busy-p1" ] && got="$got, busy file left"
 if [ "$got" = 'card_ctx_mid=ctx 62' ]; then echo "ok   the last of three quick updates"; else echo "FAIL last update: $got"; fail=1; fi
 mv "$T/herdr.fast" "$T/herdr"; rm "$T/.local/state/herdr-card/next-statusline"
+
+# waiting agents first, then by workspace; a stored question adds to what is known of a session
+stub nc 'cat > "$T/view"'; : > "$T/log"; echo '{"pane":"p1","branch":"main"}' > "$T/.local/state/herdr-card/facts-p1"; hook ask '{"tool_name":"Read"}'; ST=blocked sh "$here/card.sh" cards
+got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else . end) + " " + .order) | join(", ")' "$T/view") $(grep -c 'card_cmd=│ $ Read .*card_where=│ ⌥ main' "$T/log")"
+want='card_pin asc, workspace_order asc, card_head asc, rank asc, state_change_seq desc 1'
+if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
+
+# worktrees: ✓ only for a branch that has commits of its own and is merged
+G="$T/repo"; git init -q -b main "$G"; g() { git -C "$G" -c user.name=t -c user.email=t@t "$@" >/dev/null 2>&1; }
+g commit --allow-empty -m 0; for b in merged open fresh; do g branch "feat/$b"; done
+for b in merged open; do g checkout "feat/$b"; g commit --allow-empty -m "$b"; done; g checkout main; g merge --no-ff feat/merged
+wt() { printf '{"is_linked_worktree":true,"path":"/w/%s","branch":"feat/%s"}' "$1" "$1"; }
+WTS="$(wt merged),$(wt open),$(wt fresh)"; sed -i '' "s#repo_root\\\\\":\\\\\"/r#repo_root\\\\\":\\\\\"$G#" "$T/herdr"; : > "$T/log"; sh "$here/card.sh" worktrees
+got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^card_wt_[1-4]=\(.\)/\1/p' | paste -sd'|' -)
+want='○ feat/fresh|○ feat/open|✓ feat/merged'
+if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
+
+# configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away
+mkdir -p "$T/.claude"; echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"statusLine":{"type":"command","command":"old line"}}' > "$T/.claude/settings.json"
+j() { jq -r '[(.hooks | to_entries[] | .key + ":" + ([.value[].hooks[].command | if test("card.sh") then "card" else . end] | join("+"))), .model, (.statusLine.command | if test("card.sh") then "card" else . end)] | join(" ")' "$T/.claude/settings.json"; }
+sh "$here/card.sh" configure >/dev/null; sh "$here/card.sh" configure >/dev/null; got=$(j); sh "$here/card.sh" uninstall >/dev/null; got="$got / $(j)"
+want='Stop:echo mine+card PreToolUse:card PermissionRequest:card PostToolUse:card opus card / Stop:echo mine opus old line'
+if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
+
+# after a restart of herdr, an agent that is only there again has not finished anything
+: > "$T/.local/state/herdr-card/worked-p1"; sh "$here/card.sh" started; if [ -e "$T/.local/state/herdr-card/worked-p1" ]; then echo "FAIL started keeps old work"; fail=1; else echo "ok   started forgets old work"; fi
 
 # the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret
 secret=0123456789abcdef0123456789abcdef

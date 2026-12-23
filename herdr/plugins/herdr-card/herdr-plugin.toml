@@ -17,12 +17,8 @@ title = "Remove herdr-card hooks"
 description = "Remove every hook card.sh added and give the statusLine back."
 command = ["sh", "card.sh", "uninstall"]
 
-# keep the Spaces panel worktree rows fresh
 [[startup]]
-command = ["sh", "card.sh", "worktrees"]
-
-[[startup]]
-command = ["sh", "card.sh", "cards"]
+command = ["sh", "card.sh", "started"]
 
 # keep the cards in step with the agents' states, and alert the iPhone when an agent stops while nobody is at a
 # terminal (off until card.sh phone-setup)

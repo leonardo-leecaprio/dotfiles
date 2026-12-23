@@ -18,7 +18,7 @@ input=$(jq -n '
        agent("p1"; "w1"; "t1"; "working"; "2"; "결제 재시도 테스트"),
        agent("p3"; "w1"; "t3"; "done"; "2.5"; "문서"),
        agent("p4"; "w2"; "t4"; "blocked"; "0"; "RSS 피드"),
-       agent("p6"; "w2"; "t6"; "idle"; "3"; "사진 정리"),
+       (agent("p6"; "w2"; "t6"; "idle"; "3"; "사진 정리") | .tokens.flag = "⚑"),
        {agent: "gemini", pane_id: "p5", workspace_id: "w2", tab_id: "t9", agent_status: "idle", tokens: {}}]}}')
 # draw <input json> -> the rows of each card in the order config.toml shows them, without the empty ones; "C" is
 # the brand icon
@@ -47,8 +47,8 @@ p3
 p4
   ━━ needs you ━━━━━━━━━━━━━━━━━━━
   × RSS 피드
-  │ $ git push origin
-  │ fix/rss-date --force-with-le…
+  │ $ git push origin fix/rss-dat
+  │ e --force-with-lease && echo…
   │ ⌥ fix/rss-date
   └ 블로그
 p6
@@ -60,7 +60,7 @@ tab t3 3⠀문서
 tab t4 1⠀RSS 피드
 tab t6 2⠀사진 정리
 workspace w1 card_count=✓1 ◐1 ○1
-workspace w2 card_count=×1 ○2'
+workspace w2 card_count=×1 ○1 ⚑1'
 got=$(draw "$input")
 if [ "$got" = "$want" ]; then echo "ok   cards"; else echo "FAIL cards"; printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"; fail=1; fi
 
@@ -87,6 +87,10 @@ got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").a
 want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=
 workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
+
+# a command breaks where the row ends, which shows more of it; a question at a space
+got=$(jq -L "$here" -nr 'include "text"; "? 매뉴얼의 영어 버전도 만들까요?" | wrap(29) | join("|")')
+if [ "$got" = '? 매뉴얼의 영어 버전도|만들까요?' ]; then echo "ok   $got"; else echo "FAIL wrap: $got"; fail=1; fi
 
 # a wide symbol takes two columns, so the tail of the row stays whole
 got=$(jq -L "$here" -nr 'include "text"; "↳ ✅✅ deploy and check the whole thing" | line(" · 12h05m +12") | "\(cols) \(.)"')

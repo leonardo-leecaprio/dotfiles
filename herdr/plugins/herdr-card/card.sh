@@ -13,6 +13,7 @@
 #   card.sh usage                    this Mac's CPU, memory and free disk on top of the Spaces panel (config.toml, every 10 s)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh phone-setup <Bark URL>   pair the iPhone: store its key, send a first alert
+#   card.sh started                  herdr's server started (plugin startup)
 #   card.sh changed                  an agent's state changed: phone, cards, worktrees (plugin event)
 #   card.sh phone                    alert the phone when an agent stops while nobody is at a terminal
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
@@ -312,14 +313,15 @@ tool)
 ask)
   # what an agent, or a subagent of it, wants an answer to; cards.jq shows it while herdr calls the agent blocked
   [ -n "$HERDR_PANE_ID" ] || exit 0
-  jq -c --arg pane "$HERDR_PANE_ID" "$what"' {$pane, ask: what[0:80]}' | put "$state/ask-$HERDR_PANE_ID"
+  jq -c --arg pane "$HERDR_PANE_ID" "$what"' {$pane, ask: what[0:80], sub: (.agent_id != null)}' | put "$state/ask-$HERDR_PANE_ID"
   ;;
 activity)
-  # the main agent's tool or turn ended; a subagent's tool leaves the activity row alone. The row only shows
+  # the main agent's tool or turn ended; a subagent's tool, or an earlier one that ran beside the tool in the
+  # row, leaves the activity row alone. The row only shows
   # from a minute on, so most tools have nothing to clear.
   run="$state/run-$HERDR_PANE_ID"; in=$(cat)
-  case "$in" in *'"hook_event_name":"Stop"'*) rm -f "$state/ask-$HERDR_PANE_ID" ;; esac
-  [ -n "$HERDR_PANE_ID" ] && [ -f "$run" ] && printf '%s' "$in" | jq -e '.agent_id == null' >/dev/null 2>&1 || exit 0
+  case "$in" in *'"hook_event_name":"Stop"'*) jq -e .sub "$state/ask-$HERDR_PANE_ID" >/dev/null 2>&1 || rm -f "$state/ask-$HERDR_PANE_ID" ;; esac
+  [ -n "$HERDR_PANE_ID" ] && [ -f "$run" ] && printf '%s' "$in" | jq -e --arg id "$(head -1 "$run")" '.agent_id == null and (.tool_use_id // $id) == $id' >/dev/null 2>&1 || exit 0
   began=$(stat -f %m "$run"); rm -f "$run"
   [ $(( $(date +%s) - began )) -lt 60 ] || publish "card_activity="
   ;;
@@ -370,6 +372,11 @@ cards)
       done
       herdr "$kind" report-metadata "$id" --source user:card "$@" >/dev/null 2>&1
     done
+  ;;
+started)
+  # herdr's server started: nothing that is there again has just finished (see phone)
+  rm -f "$state"/worked-*
+  sh "$here/card.sh" cards; sh "$here/card.sh" worktrees
   ;;
 changed)
   # one command per event: herdr runs 32 plugin commands at once and drops the rest. The phone first, because it
