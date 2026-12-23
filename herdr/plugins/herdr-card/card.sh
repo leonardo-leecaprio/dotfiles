@@ -414,6 +414,8 @@ changed)
   # one command per event: herdr runs 32 plugin commands at once and drops the rest. The phone first, because it
   # has to see every state.
   sh "$here/card.sh" phone; sh "$here/card.sh" cards; sh "$here/card.sh" worktrees --throttle
+  # herdr-agent-inbox ranks the agent anew 0.4 s after the change, and the group heads follow its rank
+  (sleep 1; sh "$here/card.sh" cards) >/dev/null 2>&1 &
   ;;
 worktrees)
   # every linked worktree of each workspace's repo as Spaces rows card_wt_1..4 (+ card_wt_more; more would push the other workspaces off the panel):

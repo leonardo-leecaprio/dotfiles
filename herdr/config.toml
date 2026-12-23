@@ -108,17 +108,18 @@ type = "shell"
 command = "sh ~/.config/herdr/card/card.sh todo-open"
 description = "open the focused agent's todo list"
 
-# herdr-agent-inbox: settle (slides to the bottom), mark unread, inbox popup
+# herdr-agent-inbox: settle (slides to the bottom), mark unread, inbox popup. The cards move a second later, once
+# herdr-agent-inbox has set the agent's flag
 [[keys.command]]
 key = "prefix+m"
 type = "shell"
-command = "herdr plugin action invoke settle --plugin herdr-agent-inbox"
+command = "herdr plugin action invoke settle --plugin herdr-agent-inbox; sleep 1; sh ~/.config/herdr/card/card.sh cards"
 description = "settle agent (slides to the bottom)"
 
 [[keys.command]]
 key = "prefix+shift+m"
 type = "shell"
-command = "herdr plugin action invoke unread --plugin herdr-agent-inbox"
+command = "herdr plugin action invoke unread --plugin herdr-agent-inbox; sleep 1; sh ~/.config/herdr/card/card.sh cards"
 description = "mark agent unread (back on top)"
 
 [[keys.command]]
