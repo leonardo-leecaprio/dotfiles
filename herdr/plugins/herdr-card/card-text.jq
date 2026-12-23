@@ -7,9 +7,11 @@ def cols: [8986, 8987, 9193, 9194, 9195, 9196, 9200, 9203, 9889, 9917, 9918, 994
 def cut($n): reduce (explode[] | [.] | implode) as $c (["", ""];
     if .[1] == "" and (.[0] + $c | cols) <= $n then .[0] += $c else .[1] += $c end);
 
-# [first row, the rest]: broken at a space, unless that would leave more than 20 characters of the row unused
+# [first row, the rest]: broken at a space, else after a "/" of a path, unless that would leave more than 20
+# characters of the row unused
 def wrap($n): cut($n) | if .[1] == "" or (.[1] | startswith(" ")) then .[1] |= ltrimstr(" ")
-    else . as [$a, $b] | ($a | capture("^(?<row>.+) (?<word>[^ ]{1,20})$") | [.row, .word + $b]) // . end;
+    else . as [$a, $b] | ($a | capture("^(?<row>.+) (?<word>[^ ]{1,20})$") // capture("^(?<row>.+/)(?<word>[^ /]{1,20})$")
+      | [.row, .word + $b]) // . end;
 
 # cut to $n columns, with "…" in the last one
 def fit($n): if cols <= $n then . else (cut($n - 1)[0] | rtrimstr(" ")) + "…" end;
@@ -19,6 +21,8 @@ def fit($n): if cols <= $n then . else (cut($n - 1)[0] | rtrimstr(" ")) + "…" 
 def line($tail): "│ " + fit(29 - ($tail | cols)) + $tail;
 def line: line("");
 
-# up to $n rows of a question, beside "│ "; what is left over ends the last one
-def rows($n): [wrap(29) | recurse(.[1] | select(. != "") | wrap(29))] as $r
-  | if ($r | length) <= $n then $r | map(.[0]) else ($r[:$n - 1] | map(.[0])) + [$r[$n - 1] | join(" ")] end | map(rtrimstr(" ") | fit(29));
+# up to $n rows of a question, beside "│ ", the rows after the first two columns in, so they read as one; what is
+# left over ends the last one
+def rows($n): [wrap(29) | recurse(.[1] | select(. != "") | wrap(27))] as $r
+  | if ($r | length) <= $n then $r | map(.[0]) else ($r[:$n - 1] | map(.[0])) + [$r[$n - 1] | join(" ")] end
+  | to_entries | map(.key as $k | .value | rtrimstr(" ") | if $k == 0 then fit(29) else "  " + fit(27) end);

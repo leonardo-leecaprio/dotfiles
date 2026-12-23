@@ -132,6 +132,8 @@ asks "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$long && $long\"}}" 
 asks '{"tool_name":"mcp__x__y","tool_input":{"questions":["a"],"command":["b"]}}' '$ ["b"]'
 asks '{"tool_name":"WebFetch","tool_input":{"url":"https://x.dev/a","prompt":"p"}}' 'WebFetch https://x.dev/a'
 asks '{"tool_name":"ExitPlanMode","tool_input":{"plan":"p"}}' '? approve the plan'
+asks "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$T/dotfiles/x.sh\"}}" 'Edit ~/dotfiles/x.sh'
+asks '{"tool_name":"mcp__github__create_pull_request","tool_input":{"title":"t"}}' 'github: create_pull_request'
 
 # a tool of a minute or more had a row to clear, a shorter one has not, and a subagent'"'"'s tool leaves the row
 : > "$T/log"; run='{"tool_use_id":"u2","tool_name":"Bash","tool_input":{"command":"make"}}'; r="$T/.local/state/herdr-card/run-p1"

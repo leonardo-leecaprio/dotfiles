@@ -54,9 +54,9 @@ p4
   ━━ needs you ━━━━━━━━━━━━━━━━━━━
   × RSS 피드
   │ $ git push origin
-  │ fix/rss-date
-  │ --force-with-lease && echo
-  │ done now
+  │   fix/rss-date
+  │   --force-with-lease && echo
+  │   done now
   └ 블로그
 p6
   ⠀⠀○ 사진 정리
@@ -111,9 +111,9 @@ got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$he
 want='view ×1 ✓1 ◐1 ○2 ⚑1|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
 if [ "$got" = "$want" ]; then echo "ok   an agent without a tab"; else echo "FAIL no tab: $got"; fail=1; fi
 
-# a question takes up to four rows, and breaks at a space where it can
-got=$(jq -L "$here" -nr 'include "card-text"; ("? 매뉴얼의 영어 버전도 만들까요?", "? 기존 색인을 지우고 처음부터 다시 만들까요, 아니면 새 색인을 옆에 만들고 끝나면 바꿀까요? 그리고 이 문장은 넘칩니다", "$ make") | rows(4) | join("|")' | paste -sd'/' -)
-if [ "$got" = '? 매뉴얼의 영어 버전도|만들까요?/? 기존 색인을 지우고 처음부터|다시 만들까요, 아니면 새|색인을 옆에 만들고 끝나면|바꿀까요? 그리고 이 문장은…/$ make' ]; then echo "ok   $got"; else echo "FAIL wrap: $got"; fail=1; fi
+# a question takes up to four rows, the later ones two columns in, and breaks at a space where it can, else after a /
+got=$(jq -L "$here" -nr 'include "card-text"; ("? 매뉴얼의 영어 버전도 만들까요?", "? 기존 색인을 지우고 처음부터 다시 만들까요, 아니면 새 색인을 옆에 만들고 끝나면 바꿀까요? 그리고 이 문장은 넘칩니다", "$ make", "Edit ~/dotfiles/herdr/plugins/herdr-card/cards.jq") | rows(4) | join("|")' | paste -sd'/' -)
+if [ "$got" = '? 매뉴얼의 영어 버전도|  만들까요?/? 기존 색인을 지우고 처음부터|  다시 만들까요, 아니면 새|  색인을 옆에 만들고 끝나면|  바꿀까요? 그리고 이 문장은…/$ make/Edit ~/dotfiles/herdr/|  plugins/herdr-card/cards.jq' ]; then echo "ok   $got"; else echo "FAIL wrap: $got"; fail=1; fi
 
 # a wide symbol takes two columns, so the tail of the row stays whole
 got=$(jq -L "$here" -nr 'include "card-text"; "↳ ✅✅ deploy and check the whole thing" | line(" · 12h05m +12") | "\(cols) \(.)"')

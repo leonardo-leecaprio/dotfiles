@@ -30,11 +30,14 @@ put() { cat > "$state/new.$$" && mv "$state/new.$$" "$1"; }
 spin_up() { kill -0 "$(cat "$state/spin.pid" 2>/dev/null)" 2>/dev/null || { set -m; (sh "$here/card.sh" spin >/dev/null 2>&1 &); set +m; }; }
 
 # what: a tool call in one line: the question it asks, a shell command without the folder changes and variables
-# before it, or the tool and what it works on ("Edit /r/m.rs"). ask: as much of it as four rows of a card hold
+# before it, or the tool and what it works on ("Edit ~/r/m.rs", "github: create_pr"), with ~ for the home folder. ask: as
+# much of it as four rows of a card hold
 what='def what: ((.tool_input.questions[0]?.question? // .message | strings | "? " + .)
     // if .tool_name == "ExitPlanMode" then "? approve the plan"
       elif .tool_input.command then "$ " + (.tool_input.command | tostring)
-      else [.tool_name // "tool", (.tool_input | objects | .file_path // .notebook_path // .url // .query | strings)] | join(" ") end)
+      else [(.tool_name // "tool" | if startswith("mcp__") then ltrimstr("mcp__") | sub("__"; ": ") else . end),
+        (.tool_input | objects | .file_path // .notebook_path // .url // .query | strings)] | join(" ") end)
+  | ($ENV.HOME // "") as $home | if $home == "" then . else split($home + "/") | join("~/") end
   | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ");
   def ask: what | if length > 120 then .[0:119] + "…" else . end;'
 
