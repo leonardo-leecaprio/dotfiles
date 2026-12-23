@@ -21,7 +21,7 @@ stub ps 'echo "..$T/tty herdr"'
 wt() { printf '{"is_linked_worktree":true,"path":"/r/%s","branch":"feat/%s"}' "$1" "$1"; }
 WTS="$(wt a),$(wt b),$(wt c)"; export WTS
 stub herdr 'case "$1 $2" in
-"workspace list") echo "{\"result\":{\"workspaces\":[{\"workspace_id\":\"w1\"},{\"workspace_id\":\"w2\"}]}}" ;;
+"workspace list") echo "{\"result\":{\"workspaces\":[{\"workspace_id\":\"w1\"},{\"workspace_id\":\"w2\"$W2}]}}" ;;
 "pane list") echo "{\"result\":{\"panes\":[{\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"agent\":\"claude\",\"cwd\":\"/r\"},{\"pane_id\":\"p2\",\"workspace_id\":\"w1\",\"cwd\":\"/r\"}]}}" ;;
 "worktree list") echo "{\"result\":{\"source\":{\"repo_root\":\"/r\"},\"worktrees\":[$WTS]}}" ;;
 "pane get") echo "{\"result\":{\"pane\":{\"agent_status\":\"${ST:-working}\"}}}" ;;
@@ -219,6 +219,11 @@ u() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name
 r '"File created successfully at: /f"'; u 1 completed; u 2 in_progress; u 3 deleted
 hook session "{\"transcript_path\":\"$k\"}"; got=$(jq -r .plan "$S/facts-p1")
 if [ "$got" = '≡ 2/2 b c' ]; then echo "ok   tasks: $got"; else echo "FAIL tasks: $got"; fail=1; fi
+
+# a workspace in a linked worktree gets no worktree rows: its repo's workspace has them
+rm -f "$S/worktrees.stamp"; : > "$T/log"; W2=',"worktree":{"is_linked_worktree":true}' sh "$here/card.sh" worktrees
+got="$(grep -c ' w1 .*card_wt_1=. ' "$T/log") $(grep -c ' w2 .*card_wt_1= --token card_wt_2= .*card_wt_more=' "$T/log")"
+if [ "$got" = '1 1' ]; then echo "ok   a worktree workspace lists no worktrees"; else echo "FAIL worktree workspace: $got"; fail=1; fi
 
 # configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away
 mkdir -p "$T/.claude"; echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"statusLine":{"type":"command","command":"old line"}}' > "$T/.claude/settings.json"

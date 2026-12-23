@@ -419,7 +419,10 @@ worktrees)
   panes=$(herdr pane list 2>/dev/null) && [ -n "$panes" ] || exit 0 # keep the last good rows
   busy=$( { printf '%s' "$panes" | jq -r '.result.panes[] | .cwd, .foreground_cwd | values'
     for p in $(printf '%s' "$panes" | jq -r '.result.panes[] | select(.agent) | .pane_id'); do cat "$state/wt-$p" 2>/dev/null; done; } | sort -u)
-  for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces[].workspace_id'); do
+  # a workspace opened in a linked worktree sits under its repo's workspace, which lists the worktrees already
+  for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces[] | .workspace_id + (if .worktree.is_linked_worktree then "-" else "" end)'); do
+    case "$ws" in *-) herdr workspace report-metadata "${ws%-}" --source user:card --token card_wt_1= --token card_wt_2= \
+      --token card_wt_3= --token card_wt_4= --token card_wt_more= >/dev/null 2>&1; continue ;; esac
     list=$(herdr worktree list --workspace "$ws" 2>/dev/null)
     root=$(printf '%s' "$list" | jq -r '.result.source.repo_root // empty')
     rows=$(printf '%s' "$list" | jq -r '.result.worktrees[]? | select(.is_linked_worktree) | .path + "\t" + (.branch // (.path | split("/") | last))' |
