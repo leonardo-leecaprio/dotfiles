@@ -465,7 +465,7 @@ phone)
   case "$(printf '%s' "$HERDR_PLUGIN_EVENT_JSON" | jq -r .data.agent_status)" in
     working) : > "$worked"; exit 0 ;;
     idle | done) text="끝났습니다" ;;
-    blocked) text="답을 기다립니다" ;;
+    blocked) text="답을 기다립니다$(jq -r '"\n" + .ask' "$state/ask-$pane" 2>/dev/null)" ;;
     *) exit 0 ;;
   esac
   rm "$worked" 2>/dev/null || exit 0

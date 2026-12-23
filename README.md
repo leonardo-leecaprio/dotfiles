@@ -48,7 +48,7 @@ hides it while its window is focused. `card.sh` sends only `Disk low`, through `
 
 The iPhone gets an alert too, but only when nobody is at a terminal: `card.sh phone` runs on every herdr state
 change, waits until all attached terminals have been untouched for 3 minutes, and sends one alert per stretch
-of work, with the session title. It goes through the [Bark](https://github.com/Finb/Bark) app, encrypted here
+of work, with the session title and, when an agent waits, the command or question. It goes through the [Bark](https://github.com/Finb/Bark) app, encrypted here
 (AES-256), so Bark's server and Apple cannot read it. It is off until the phone is paired: install Bark, then run
 `sh ~/.config/herdr/card/card.sh phone-setup <the address Bark shows>` and type the key it prints into Bark.
 Delete `~/.config/herdr/phone` to stop.
@@ -115,9 +115,10 @@ Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes)
 ### Over ssh
 
 - `mini`, on a computer set up with `ghostty/remote-fonts.sh`, attaches to herdr and attaches again within about a
-  minute after the link was lost (sleep, another Wi-Fi). Plain `ssh` can sit on a frozen screen for two hours and
-  leaves mouse codes at the prompt.
-- An alert sent while the link is down is lost on that computer; only the iPhone gets it.
+  minute after the link was lost (sleep, another Wi-Fi). Plain `ssh` without keepalive can sit on a frozen screen for
+  two hours, and leaves mouse codes at the prompt.
+- An alert sent while the link is down is not repeated on that computer; the card still shows `✓` or `×`. Only a
+  paired iPhone gets the alert.
 - `herdr --remote` leaves no terminal on this Mac, so `card.sh phone` takes you for away and alerts the phone while
   you type. mosh drops the alerts of herdr. Stay with `mini`.
 - A link under Ctrl+click opens in the browser of the Mac that runs herdr. Cmd+Shift+click opens it where you sit.

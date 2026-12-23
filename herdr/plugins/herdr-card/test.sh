@@ -156,7 +156,7 @@ url=https://bark.example/KEY
 # phone <name> <want> <step> ... : each case in its own home and on its own clock, all at once. A step is a
 # state herdr reports, "input"/"attached"/"now" and seconds from the start (last key press an hour ago), "unpaired",
 # or "moved" for a change of state meanwhile, "resumed" for one that herdr has made but not reported yet, "gone"
-# for an agent whose process has ended.
+# for an agent whose process has ended, "asks" for a command it wants to run.
 phone() {
   (
     name=$1 want=$2 HOME="$T/phone-$1"; export HOME; shift 2
@@ -164,6 +164,7 @@ phone() {
     printf '%s\n%s\n' "$url" "$secret" > "$HOME/.config/herdr/phone"
     for e; do case "$e" in unpaired) rm "$HOME/.config/herdr/phone" ;; moved) echo 8 > "$HOME/seq" ;;
       resumed) echo working > "$HOME/status" ;; settled) echo done > "$HOME/status" ;; gone) : > "$HOME/gone" ;;
+      asks) echo '{"pane":"p1","ask":"$ git push --force"}' > "$HOME/.local/state/herdr-card/ask-p1" ;;
       input* | attached* | now*) echo $((100000 + ${e##*[a-z]})) > "$HOME/${e%[-+]*}" ;;
       *) HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$e\"}}" sh "$here/card.sh" phone ;; esac; done
     # an expected alert may take a while on a busy Mac; then, or when none is expected, time for a wrong one
@@ -175,6 +176,7 @@ phone() {
 phone 'not set up' '' unpaired working done
 phone 'away' "$url PII 성능|끝났습니다" working done done idle
 phone 'away, asked' "$url PII 성능|답을 기다립니다" working blocked
+phone 'away, asked for a command' "$url PII 성능|답을 기다립니다;$ git push --force" working asks blocked
 phone 'left right after it stopped' "$url PII 성능|끝났습니다" input-5 working done input+30 now+300
 phone 'stayed after it stopped' '' input-5 working done input+90 now+300
 phone 'left a minute ago' '' input-60 working done
@@ -186,5 +188,5 @@ phone 'opened, never worked' '' idle
 phone 'working again before the stop was handled' '' working resumed done
 phone 'working again before the stop was handled, then done' "$url PII 성능|끝났습니다" working resumed done settled done
 phone 'process gone' '' working gone done
-wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 13 ] || fail=1
+wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 14 ] || fail=1
 exit $fail
