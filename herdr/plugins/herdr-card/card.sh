@@ -392,7 +392,6 @@ worktrees)
   #   ● in use: a pane's cwd, a Claude session or its running subagent is inside it
   #   ✓ merged: its branch has a commit of its own and is in the main checkout's HEAD or origin/HEAD
   #   ○ neither
-  # and card_sync, the branch against its upstream as of the last fetch: "1 to push, 587 behind origin"
   stamp="$state/worktrees.stamp"
   [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 60 ] && exit 0
   : > "$stamp"
@@ -413,13 +412,7 @@ worktrees)
         for b in $busy; do case "$b" in ("$path" | "$path"/*) m="0 ●" ;; esac; done
         echo "$m $branch"
       done | sort | cut -c3-)
-    # the first pane's directory, as herdr picks the branch it shows; worktree list names the main checkout
-    # even for a workspace in a linked worktree. With an empty path git -C would read the repo this script
-    # runs in, hence /dev/null.
-    dir=$(printf '%s' "$panes" | jq -r --arg ws "$ws" '[.result.panes[] | select(.workspace_id == $ws) | .cwd][0] // empty')
-    sync=$(git -C "${dir:-/dev/null}" rev-list --left-right --count 'HEAD...@{upstream}' 2>/dev/null |
-      awk '{ if ($1) s = $1 " to push"; if ($2) s = s (s ? ", " : "") $2 " behind origin"; print s }')
-    set -- --token "card_sync=$sync"
+    set --
     k=1
     while [ $k -le 4 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$rows" | sed -n "${k}p")"; k=$((k + 1)); done
     n=$(printf '%s' "$rows" | grep -c .)

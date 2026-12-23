@@ -202,10 +202,7 @@ for b in merged open; do g checkout "feat/$b"; g commit --allow-empty -m "$b"; d
 wt() { printf '{"is_linked_worktree":true,"path":"/w/%s","branch":"feat/%s"}' "$1" "$1"; }
 WTS="$(wt merged),$(wt open),$(wt fresh)"; sed -i '' "s#repo_root\\\\\":\\\\\"/r#repo_root\\\\\":\\\\\"$G#" "$T/herdr"; : > "$T/log"; sh "$here/card.sh" worktrees
 got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^card_wt_[1-4]=\(.\)/\1/p' | paste -sd'|' -)
-# the first pane's folder against its upstream
-git clone -q "$G" "$T/r2"; git -C "$T/r2" -c user.name=t -c user.email=t@t commit -q --allow-empty -m mine; g commit --allow-empty -m a; g commit --allow-empty -m b; git -C "$T/r2" fetch -q
-sed -i '' "s#cwd\\\\\":\\\\\"/r\\\\\"#cwd\\\\\":\\\\\"$T/r2\\\\\"#" "$T/herdr"; : > "$T/log"; sh "$here/card.sh" worktrees; got="$got $(grep -o 'card_sync=[^-]*' "$T/log" | head -1)"
-want='○ feat/fresh|○ feat/open|✓ feat/merged card_sync=1 to push, 2 behind origin '
+want='○ feat/fresh|○ feat/open|✓ feat/merged'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away

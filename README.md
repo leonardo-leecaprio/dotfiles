@@ -84,7 +84,7 @@ cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor cou
   quota 7d 38% ↻4d11h              the account's Claude quota used, and when it resets; red with a `!` from 90%; gone when no Claude
                                    session has reported for 5 minutes
   ◐ EDR · ◐2 ○1
-  main · 587 behind origin         GitHub's main has 587 commits this folder lacks; `22 to push` is the reverse
+  main ↑22 ↓587                    22 commits to push, and 587 on GitHub's main that this folder lacks
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
   ○ feat/block-notification-hel…   not merged yet, or no commit of its own yet
   ✓ feat/signed-policy             its commits are in the main checkout's HEAD or origin/HEAD
@@ -97,7 +97,7 @@ percentage, because macOS fills memory on purpose. Free disk turns brown under 6
 40 GB; a `Disk low: 39G free` notification then shows once, and not again until 60 GB are free.
 
 herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config.toml` that prints
-nothing; if it stops, the row disappears within 30 s. `behind origin` and `to push` are as of the last
+nothing; if it stops, the row disappears within 30 s. The `↑` and `↓` counts are herdr's own and are as of the last
 `git fetch`. A checkout nobody pulls, because the work happens in worktrees, stays behind; that is
 harmless.
 
@@ -111,7 +111,7 @@ Five plugins, no changes to herdr itself:
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font |
 | [herdr-spinner](https://github.com/hasuwini77/herdr-spinner) | the turning mark on a working card |
 | [Heeler](https://github.com/ZingerLittleBee/Heeler) | read and answer the agents from the iPhone |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo row and list, command awaiting approval, account quota, worktree rows, commits behind origin and to push, CPU / memory / free disk |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo row and list, command awaiting approval, account quota, worktree rows, CPU / memory / free disk |
 
 The spinner runs one `herdr` command per working card and frame. At 0.4 s per frame and six working cards
 that is about 12% of one core, estimated from a measurement at 0.25 s.
