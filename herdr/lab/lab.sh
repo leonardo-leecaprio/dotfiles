@@ -3,6 +3,7 @@
 #   sh lab.sh [cols rows]    a fresh lab with the agents of scene.tsv, attached in a detached tmux
 #   sh lab.sh shot <name>    its screen as <name>.txt, and <name>.png when Google Chrome is installed
 #   sh lab.sh watch          follow the lab in this terminal, read-only, and again after each fresh start
+#   sh lab.sh keys <keys>    press keys in the lab, as tmux send-keys names them (C-b '#' is prefix+shift+3)
 #   sh lab.sh herdr <args>   any herdr command against the lab
 #   sh lab.sh stop
 # The lab has its own HOME and socket under $HERDR_LAB (/tmp/herdr-lab-<uid>), so nothing reaches the live
@@ -19,7 +20,9 @@ t() { tmux -L herdr-lab "$@"; }
 
 case "$1" in
 herdr) shift; exec herdr "$@" ;;
-watch) while :; do t attach -r -t ui 2>/dev/null || { clear; echo "waiting for the lab…"; sleep 2; }; done ;;
+keys) shift; exec tmux -L herdr-lab send-keys -t ui "$@" ;;
+# a session of its own that shows the same window: tmux refuses keys sent to a session a read-only client watches
+watch) while :; do { t new-session -d -t ui -s watch 2>/dev/null; t attach -r -t watch 2>/dev/null; } || { clear; echo "waiting for the lab…"; sleep 2; }; done ;;
 stop) t kill-server 2>/dev/null; herdr server stop >/dev/null 2>&1; pkill -f "$lab/fake.sh" 2>/dev/null; exit 0 ;;
 shot)
   out="$lab/shots/$2"
@@ -115,6 +118,8 @@ herdr workspace close "$first" >/dev/null 2>&1
 t -f /dev/null new-session -d -s ui -x "$cols" -y "$rows" "env TERM=tmux-256color herdr"
 # a window that watches must not change the size the shots are taken at
 t set -g status off; t set -g escape-time 0; t set -g window-size manual
+# tmux sends keys through a client of the session, and refuses when that is a read-only watcher: keep one that writes
+(script -q /dev/null tmux -L herdr-lab attach -t ui >/dev/null 2>&1 &)
 sleep 2
 sh "$HOME/.config/herdr/card/card.sh" cards; sh "$HOME/.config/herdr/card/card.sh" worktrees
 # move the line between Spaces and Agents up until the last workspace row just fits, as the README advises. herdr
