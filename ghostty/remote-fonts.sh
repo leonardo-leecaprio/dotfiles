@@ -2,7 +2,8 @@
 # remote-fonts.sh <user@host>: run on the computer you sit at, with the Mac that runs herdr as <user@host>.
 # Ghostty draws with the fonts, the font map and the colours of the computer in front of you, so a MacBook
 # attached over ssh needs its own copy of them. Run it again after the look has changed.
-# It also adds the command `mini` to ~/.zshrc: attach to herdr there, and attach again when the link was lost.
+# It also adds two commands to ~/.zshrc: `mini` attaches to herdr there, and again when the link was lost; `minipaste`
+# sends the image on the clipboard there.
 case "$1" in "" | *[!A-Za-z0-9@._-]*) echo "usage: sh remote-fonts.sh <user@host>"; exit 1 ;; esac
 c="${GHOSTTY_CONFIG:-$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty}"
 look=$(ssh "$1" 'grep "^font-codepoint-map" ~/dotfiles/ghostty/config.ghostty; sed -n "/^# BEGIN look/,/^# END look/p" ~/dotfiles/ghostty/config.ghostty') && [ -n "$look" ] ||
@@ -20,14 +21,26 @@ block() {
     cat "$1.new" > "$1" && rm "$1.new" || { echo "could not change $1, it is as it was"; exit 1; }
 }
 block "$c" "$look"
-# ssh alone notices a lost link only after hours. It then cannot tell the terminal to leave the full screen,
+# mini: ssh alone notices a lost link only after hours. It then cannot tell the terminal to leave the full screen,
 # mouse reports and the keyboard mode of herdr, so mini does that (\0337 keeps the cursor where it is when there was
 # no full screen to leave). 255 is ssh's own failure, anything else herdr's exit.
-block "$HOME/.zshrc" "unalias mini 2>/dev/null
+# minipaste: an image cannot be pasted through ssh, but Claude and Codex take the path of one.
+commands() { sed "s/@HOST@/$1/" <<'X'
+unalias mini minipaste 2>/dev/null
 mini() {
-  while ssh -t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes $1 'zsh -lc herdr'; [ \$? = 255 ]; do
-    printf '\\0337\\033[<u\\033[?1000;1002;1003;1004;1006;1015;2004;2031;1049l\\033[<u\\033[?25h'
+  while ssh -t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes @HOST@ 'zsh -lc herdr'; [ $? = 255 ]; do
+    printf '\0337\033[<u\033[?1000;1002;1003;1004;1006;1015;2004;2031;1049l\033[<u\033[?25h'
     echo '접속이 끊겼거나 되지 않았습니다. 3초 뒤 다시 접속합니다. 그만두려면 Ctrl+C를 누르세요.'; sleep 3
   done
-}"
+}
+minipaste() {
+  local f=/tmp/herdr-$(date +%d%H%M%S).png
+  (umask 077; osascript -e "set f to open for access POSIX file \"$f\" with write permission" -e 'write (the clipboard as «class PNGf») to f') >/dev/null 2>&1 ||
+    { rm -f $f; echo '클립보드에 이미지가 없습니다.'; return 1; }
+  ssh -o ConnectTimeout=10 @HOST@ "umask 077; cat > $f" < $f && printf %s $f | pbcopy && echo '보냈습니다. herdr 창에서 Cmd+V를 누르세요.'
+  rm -f $f
+}
+X
+}
+block "$HOME/.zshrc" "$(commands "$1")"
 echo "done: quit Ghostty with Cmd+Q and open it again (the agents keep running), then type mini to attach"

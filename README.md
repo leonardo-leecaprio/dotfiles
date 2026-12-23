@@ -7,7 +7,7 @@
 | `herdr/agent-detection/claude.toml` | linked from `~/.config/herdr/agent-detection/claude.toml`: herdr's Claude screen rules plus one that reads running background shells as working. It shadows herdr's remote rules, so re-copy them when `herdr server agent-manifests` shows a newer remote |
 | `herdr/local.herdr-server.plist` | `~/Library/LaunchAgents/` (herdr at login) |
 | `ghostty/config.ghostty` | `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` |
-| `ghostty/remote-fonts.sh` | run on a computer that attaches over ssh: copies the fonts, the font map and the look to it, and adds the command `mini` |
+| `ghostty/remote-fonts.sh` | run on a computer that attaches over ssh: copies the fonts, the font map and the look to it, and adds the commands `mini` and `minipaste` |
 
 ## herdr agent sidebar
 
@@ -137,6 +137,8 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
 - `mini`, on a computer set up with `ghostty/remote-fonts.sh`, attaches to herdr and attaches again within half a
   minute after the link was lost (sleep, another Wi-Fi). Plain `ssh` without keepalive can sit on a frozen screen for
   two hours, and leaves mouse codes at the prompt.
+- An image cannot be pasted through ssh. `minipaste`, typed in another window of that computer, sends the image on its
+  clipboard to this Mac and puts the path there on the clipboard; pasted into Claude, the path becomes the image.
 - An alert sent while the link is down is not repeated on that computer; the card still shows `✓` or `×`. Only a
   paired iPhone gets the alert.
 - `herdr --remote` leaves no terminal on this Mac, so `card.sh phone` takes you for away and alerts the phone while

@@ -19,6 +19,13 @@ zsh -c '. "$HOME/.zshrc"; mini; echo "$A"' > "$T/out" 2>&1
 got="$(sort -u "$T/calls") x$(grep -c . "$T/calls") $(tail -1 "$T/out") $(grep -c 'mini()' "$T/.zshrc")"
 want='-t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes me@mini zsh -lc herdr x3 1 1'
 if [ "$got" = "$want" ]; then echo "ok   mini"; else echo "FAIL want: $want"; echo "      got: $got"; exit 1; fi
+# minipaste: the image on the clipboard goes to the herdr Mac, its path there on the clipboard; without one, nothing
+printf '#!/bin/sh\n[ -e "%s/noimage" ] && exit 1\nfor a; do case "$a" in *POSIX*) f=${a#*file \\"}; printf PNG > "${f%%%%\\"*}" ;; esac; done\n' "$T" > "$T/bin/osascript"
+printf '#!/bin/sh\ncat > "%s/clip"\n' "$T" > "$T/bin/pbcopy"; printf '#!/bin/sh\nfor a; do :; done; cat > "%s/sent"; echo "$a" > "%s/did"\n' "$T" "$T" > "$T/bin/ssh"; chmod +x "$T/bin/osascript" "$T/bin/pbcopy"
+zsh -c '. "$HOME/.zshrc"; minipaste' >/dev/null 2>&1; f=$(cat "$T/clip"); got="$(cat "$T/sent") $(cat "$T/did") $(ls "$f" 2>/dev/null)"
+if [ "$got" = "PNG umask 077; cat > $f " ] && [ "${f#/tmp/herdr-}" != "$f" ]; then echo "ok   minipaste"; else echo "FAIL minipaste: $got, clipboard: $f"; exit 1; fi
+rm "$T/clip"; : > "$T/noimage"; zsh -c '. "$HOME/.zshrc"; minipaste' >/dev/null 2>&1; [ -e "$T/clip" ] && { echo "FAIL minipaste without an image"; exit 1; }
+
 # a file that is not UTF-8 keeps every line, and one with half a block is left alone
 printf 'export A=1\n# caf\351\nexport B=2\n' > "$T/.zshrc"; printf '#!/bin/sh\nsh -c "$2"\n' > "$T/bin/ssh"
 LC_ALL=en_US.UTF-8 sh "$here/remote-fonts.sh" me@mini >/dev/null 2>&1; got=$(LC_ALL=C grep -c '^export' "$T/.zshrc")
