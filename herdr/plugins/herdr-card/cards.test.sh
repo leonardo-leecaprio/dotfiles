@@ -43,8 +43,9 @@ p1
   │ ≡ 3/5 재시도 간격을 인자로…
   └ tab 1
 p3
-  ⠀⠀✓ 문서
-  └ tab 3
+  ── finished ────────────────────
+  ✓ 문서
+  └ 쇼핑몰 앱
 p4
   ━━ needs you ━━━━━━━━━━━━━━━━━━━
   × RSS 피드
@@ -94,6 +95,10 @@ got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").a
 want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=
 workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
+
+# a finished agent that was settled by hand goes back to its workspace
+got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p3").tokens.flag) = "⚑"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '|' | cut -d'|' -f4-)
+if [ "$got" = 'card_pin=2|card_head=1|card_title=⠀⠀✓ 문서|card_last=└ tab 3' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
 
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)

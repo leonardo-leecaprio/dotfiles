@@ -33,7 +33,8 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
 ```
 
 An agent that waits for an answer moves to the top of the panel, under `━━ needs you ━━━`, whatever its workspace.
-Inside a workspace the most urgent card comes first (done, then working, idle), as herdr-agent-inbox ranks them.
+A finished agent nobody has looked at yet comes next, under `── finished ──`, until you open it or settle it
+(`prefix+m`). Inside a workspace the most urgent card comes first (working, then idle), as herdr-agent-inbox ranks them.
 That plugin sorts across workspaces, so `card.sh cards` sets a view that groups by workspace first, on every
 refresh.
 

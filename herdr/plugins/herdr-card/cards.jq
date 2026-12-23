@@ -14,11 +14,13 @@ include "card-text";
 | ($in.snapshot.workspaces | map(.workspace_id)) as $order
 | ($in.snapshot.workspaces | INDEX(.workspace_id)) as $spaces
 | ($in.snapshot.tabs | group_by(.workspace_id) | map(to_entries[] | .value + {place: (.key + 1)}) | INDEX(.tab_id)) as $tabs
-# agents that wait for an answer form the first group, whatever their workspace
-| [$in.snapshot.agents[] | select(.agent == "claude" or .agent == "codex") | . + {pin: (if .agent_status == "blocked" then "0" else "1" end)}]
-| (group_by(if .pin == "0" then "" else .workspace_id end)
+# agents that wait for an answer form the first group, and finished ones nobody has looked at or settled the second,
+# whatever their workspace; the others go by workspace
+| [$in.snapshot.agents[] | select(.agent == "claude" or .agent == "codex")
+    | . + {pin: (if .agent_status == "blocked" then "0" elif .agent_status == "done" and .tokens.flag != "⚑" then "1" else "2" end)}]
+| (group_by(if .pin == "2" then .workspace_id else .pin end)
     # the top card of a group is the most urgent one, as herdr-agent-inbox ranks them; it carries the group's name
-    | map(min_by([(.workspace_id as $w | if .pin == "0" then $order | index($w) else 0 end), .tokens.rank // "9"]).pane_id)) as $heads
+    | map(min_by([(.workspace_id as $w | if .pin == "2" then 0 else $order | index($w) end), .tokens.rank // "9"]).pane_id)) as $heads
 | (.[]
     | . as $a
     | ($heads | index($a.pane_id) != null) as $head
@@ -38,7 +40,7 @@ include "card-text";
         card_pin: .pin,
         card_head: (if $head then "0" else "1" end),
         # only the group that waits has a heavy line
-        card_group: (if $head then (if .pin == "0" then ["━", "needs you"] else ["─", ($space | fit(24))] end) as [$l, $name]
+        card_group: (if $head then {"0": ["━", "needs you"], "1": ["─", "finished"]}[.pin] // ["─", ($space | fit(24))] | . as [$l, $name]
           | $l * 2 + " " + $name + " " | . + $l * ([32 - cols, 1] | max) else "" end),
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
         card_title: ((if $head then "" else $blank * 2 end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),
@@ -48,7 +50,7 @@ include "card-text";
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line
           else "" end),
         card_todo: (if .agent_status == "working" and ($fact.plan // "") != "" then $fact.plan | line else "" end),
-        card_last: ("└ " + (if .pin == "0" then $space | fit(10)
+        card_last: ("└ " + (if .pin != "2" then $space | fit(10)
           elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))
       }
     # as herdr stores it, or it would count as changed on every run
