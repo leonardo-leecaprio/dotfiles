@@ -7,7 +7,7 @@ input=$(jq -n '
      p1: {branch: "feat/payment-retry", model: "Opus 5.6", effort: "high", plan: "≡ 3/5 재시도 간격을 인자로 바꾸고 테스트 추가"},
      p2: {branch: "main", model: "Opus 5.6", effort: "xhigh"},
      p3: {branch: "docs/a-branch-name-that-does-not-fit", model: "Sonnet 5.6", effort: "medium", ask: "$ answered long ago"},
-     p4: {ask: "$ git push origin fix/rss-date --force-with-lease && echo done now", branch: "fix/rss-date", model: "Opus 5.6", effort: "high"},
+     p4: {ask: "$ git push origin fix/rss-date --force-with-lease && echo done now", branch: "fix/rss-date", model: "Opus 5.6", effort: "high", plan: "≡ 1/2 글"},
      gone: {branch: "x"}},
    snapshot: {
      workspaces: [{workspace_id: "w1", label: "쇼핑몰 앱"}, {workspace_id: "w2", label: "블로그"}],
@@ -27,7 +27,7 @@ draw() {
   printf '%s' "$1" | jq -L "$here" -rf "$here/cards.jq" | while IFS= read -r l; do
     case "$l" in tab* | workspace*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
     printf '%s\n' "$l" | cut -f2
-    for k in card_group card_title card_cmd card_cmd2 card_where card_model card_todo card_last; do
+    for k in card_group card_title card_cmd card_cmd2 card_cmd3 card_cmd4 card_where card_model card_todo card_last; do
       printf '%s\n' "$l" | tr '\t' '\n' | sed -n "s/^$k=\(..*\)/  \1/p"
     done
   done | sed "s/$(printf '\356\206\240')/C/"
@@ -36,7 +36,7 @@ want='p2
   ⠀⠀○ 장바구니 속도 개선
   └ 티켓 개발…
 p1
-  ━━ 쇼핑몰 앱 ━━━━━━━━━━━━━━━━━━━
+  ── 쇼핑몰 앱 ───────────────────
   ◐ 결제 재시도 테스트
   │ ⌥ feat/payment-retry
   │ C  Opus 5.6 · high
@@ -48,12 +48,14 @@ p3
 p4
   ━━ needs you ━━━━━━━━━━━━━━━━━━━
   × RSS 피드
-  │ $ git push origin fix/rss-dat
-  │ e --force-with-lease && echo…
+  │ $ git push origin
+  │ fix/rss-date
+  │ --force-with-lease && echo
+  │ done now
   │ ⌥ fix/rss-date
   └ 블로그
 p6
-  ━━ 블로그 ━━━━━━━━━━━━━━━━━━━━━━
+  ── 블로그 ──────────────────────
   ○ 사진 정리
   └ tab 2
 tab t1 1⠀결제 재시도 테…
@@ -67,8 +69,8 @@ got=$(draw "$input")
 if [ "$got" = "$want" ]; then echo "ok   cards"; else echo "FAIL cards"; printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"; fail=1; fi
 
 # every row fits beside a scrollbar: 31 columns under the title
-wide=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep -E '^card_(where|model|todo|cmd2?|last|group)=' | sed 's/^[a-z0-9_]*=//' |
-  jq -L "$here" -Rr 'include "text"; select(cols > (if startswith("━") then 32 else 31 end))')
+wide=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep -E '^card_(where|model|todo|cmd[2-4]?|last|group)=' | sed 's/^[a-z0-9_]*=//' |
+  jq -L "$here" -Rr 'include "card-text"; select(cols > (if test("^[━─]") then 32 else 31 end))')
 if [ -z "$wide" ]; then echo "ok   no row is too wide"; else echo "FAIL too wide: $wide"; fail=1; fi
 
 # a card that already shows all of this is left alone, so a run without news calls herdr for nothing. Titles over
@@ -93,11 +95,11 @@ want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|
 workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 
-# a command breaks where the row ends, which shows more of it; a question at a space
-got=$(jq -L "$here" -nr 'include "text"; "? 매뉴얼의 영어 버전도 만들까요?" | wrap(29) | join("|")')
-if [ "$got" = '? 매뉴얼의 영어 버전도|만들까요?' ]; then echo "ok   $got"; else echo "FAIL wrap: $got"; fail=1; fi
+# a question takes up to four rows, and breaks at a space where it can
+got=$(jq -L "$here" -nr 'include "card-text"; ("? 매뉴얼의 영어 버전도 만들까요?", "? 기존 색인을 지우고 처음부터 다시 만들까요, 아니면 새 색인을 옆에 만들고 끝나면 바꿀까요? 그리고 이 문장은 넘칩니다", "$ make") | rows(4) | join("|")' | paste -sd'/' -)
+if [ "$got" = '? 매뉴얼의 영어 버전도|만들까요?/? 기존 색인을 지우고 처음부터|다시 만들까요, 아니면 새|색인을 옆에 만들고 끝나면|바꿀까요? 그리고 이 문장은…/$ make' ]; then echo "ok   $got"; else echo "FAIL wrap: $got"; fail=1; fi
 
 # a wide symbol takes two columns, so the tail of the row stays whole
-got=$(jq -L "$here" -nr 'include "text"; "↳ ✅✅ deploy and check the whole thing" | line(" · 12h05m +12") | "\(cols) \(.)"')
+got=$(jq -L "$here" -nr 'include "card-text"; "↳ ✅✅ deploy and check the whole thing" | line(" · 12h05m +12") | "\(cols) \(.)"')
 if [ "$got" = '31 │ ↳ ✅✅ deploy a… · 12h05m +12' ]; then echo "ok   wide symbols"; else echo "FAIL wide symbols: $got"; fail=1; fi
 exit $fail

@@ -19,8 +19,9 @@
 here=$(cd "$(dirname "$0")" && pwd)
 state="$HOME/.local/state/herdr-card"
 mkdir -p "$state"
-# text <jq program> [jq options and files]: jq with the column-aware helpers of text.jq
-text() { prog=$1; shift; jq -L "$here" "include \"text\"; $prog" "$@"; }
+# text <jq program> [jq options and files]: jq with the column-aware helpers of card-text.jq (jq looks in the current
+# folder first, so the name is one that no project has)
+text() { prog=$1; shift; jq -L "$here" "include \"card-text\"; $prog" "$@"; }
 # put <file>: write stdin to it in one step, so nobody reads half of it
 put() { cat > "$state/new.$$" && mv "$state/new.$$" "$1"; }
 
@@ -148,7 +149,7 @@ running_shells() {
   done
 }
 
-# shell_row <scan> <running_shells output> -> "│ $ Run the test suite · 6m +1": the oldest running
+# shell_row <scan> <running_shells output> -> "│ & Run the test suite · 6m +1": the oldest running
 # shell's description (else its command), how long it has run (since its output file was created), +N more
 shell_row() {
   [ -n "$2" ] || return 0
@@ -157,7 +158,7 @@ shell_row() {
   f=$(printf '%s\n' "$2" | head -1 | cut -f1); id=$(printf '%s\n' "$2" | head -1 | cut -f2)
   born=$(stat -f %B "$f" 2>/dev/null) || born=$(date +%s)
   grep -F "\"id\":\"$id\"" "$1" | text '.message.content[]? | select(.type? == "tool_use" and .id == $id) | .input
-    | "$ " + ((.description // .command) | gsub("\\s+"; " ")) | line($tail)' -r --arg id "$id" --arg tail " · $(dur $(( $(date +%s) - born )))$more" 2>/dev/null | head -1
+    | "& " + ((.description // .command) | gsub("\\s+"; " ")) | line($tail)' -r --arg id "$id" --arg tail " · $(dur $(( $(date +%s) - born )))$more" 2>/dev/null | head -1
 }
 
 # plan <transcript or its scan> -> "≡ 5/8" (or "≡ 8/8 done"), then "✔ | ▸ | ○ <step>" per step: the todo list the
@@ -478,7 +479,7 @@ phone-setup)
   url=$(printf '%s' "$2" | sed -En 's#^(https://[^/]+/[A-Za-z0-9_-]+).*#\1#p')
   [ -n "$url" ] || { echo "usage: card.sh phone-setup https://api.day.app/<key>   (the address the Bark app shows)"; exit 1; }
   (umask 077; printf '%s\n%s\n' "$url" "$(openssl rand -hex 16)" > "$phone")
-  printf '\n  Bark 앱의 Push Encryption 설정에 아래처럼 넣어 주세요.\n\n  Algorithm  AES256\n  Mode       CBC\n  Padding    pkcs7\n  Key        %s\n  IV         0000000000000000\n\n  저장한 뒤 Enter를 누르면 시험 알림을 보냅니다. ' "$(sed -n 2p "$phone")"
+  printf '\n  Bark 앱의 Encryption Settings에 아래처럼 넣고 Done을 눌러 주세요.\n\n  Algorithm  AES256\n  Mode       CBC\n  Padding    pkcs7\n  Key        %s\n\n  IV 칸이 있는 예전 버전이라면 0을 16개 넣으면 됩니다.\n\n  저장한 뒤 Enter를 누르면 시험 알림을 보냅니다. ' "$(sed -n 2p "$phone")"
   read -r _
   push herdr "휴대폰이 연결됐습니다" setup && echo "  보냈습니다. 휴대폰을 확인해 주세요."
   ;;

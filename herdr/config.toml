@@ -29,7 +29,7 @@ teal = "#3f5c20"
 peach = "#8c3a12"
 
 [ui]
-sidebar_width = 36 # herdr-card: text.jq cuts its rows to this
+sidebar_width = 36 # herdr-card: card-text.jq cuts its rows to this
 agent_panel_sort = "spaces"
 # herdr-card: not a tab bar entry. It prints nothing, so none shows; herdr only runs it every 10 s to
 # refresh the Spaces panel, one run at a time.
@@ -57,6 +57,8 @@ claude = [
   [{ token = "$card_title", fg = "#2f2a22", bold = true, dim = false, rules = [{ starts_with = "×", fg = "#a8233f" }, { starts_with = "⠀⠀×", fg = "#a8233f" }, { starts_with = "✓", fg = "#3f5c20" }, { starts_with = "⠀⠀✓", fg = "#3f5c20" }, { starts_with = "○", fg = "#5d5445", bold = false }, { starts_with = "⠀⠀○", fg = "#5d5445", bold = false }] }],
   [{ token = "$card_cmd", fg = "#a8233f" }],
   [{ token = "$card_cmd2", fg = "#a8233f" }],
+  [{ token = "$card_cmd3", fg = "#a8233f" }],
+  [{ token = "$card_cmd4", fg = "#a8233f" }],
   [{ token = "$card_where", fg = "#5d5445" }],
   [{ token = "$card_model", fg = "#574f42" }, { token = "$spin", fg = "#7f4410", bold = true, dim = false }],
   [{ token = "$card_todo", fg = "#7d4672" }],
@@ -70,6 +72,8 @@ codex = [
   [{ token = "$card_title", fg = "#2f2a22", bold = true, dim = false, rules = [{ starts_with = "×", fg = "#a8233f" }, { starts_with = "⠀⠀×", fg = "#a8233f" }, { starts_with = "✓", fg = "#3f5c20" }, { starts_with = "⠀⠀✓", fg = "#3f5c20" }, { starts_with = "○", fg = "#5d5445", bold = false }, { starts_with = "⠀⠀○", fg = "#5d5445", bold = false }] }],
   [{ token = "$card_cmd", fg = "#a8233f" }],
   [{ token = "$card_cmd2", fg = "#a8233f" }],
+  [{ token = "$card_cmd3", fg = "#a8233f" }],
+  [{ token = "$card_cmd4", fg = "#a8233f" }],
   [{ token = "$card_where", fg = "#5d5445" }],
   [{ token = "$card_model", fg = "#574f42" }, { token = "$spin", fg = "#7f4410", bold = true, dim = false }],
   [{ token = "$card_todo", fg = "#7d4672" }],

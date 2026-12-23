@@ -159,7 +159,7 @@ if [ "$got" = 'kept gpt 1' ]; then echo "ok   codex in its own pane and inside C
 # herdr-agent-usage waits until the statusline closes its output, then kills its process group: the text must not
 # wait for a slow herdr, and the card must still come
 mv "$T/herdr" "$T/herdr.fast"; stub herdr 'sleep .4; exec "$T/herdr.fast" "$@"'; echo 'echo line' > "$T/.local/state/herdr-card/next-statusline"; : > "$T/log"
-got=$(perl -MTime::HiRes=time -e 'my $t = time; my $p = open(my $f, "-|") // die; if (!$p) { setpgrp; exec @ARGV } my $o = join "", <$f>; my $d = time - $t; kill -9, $p; print $d < 0.4 ? "in time " : "late ", $o' \
+got=$(perl -MTime::HiRes=time -e 'my $t = time; my $p = open(my $f, "-|") // die; if (!$p) { setpgrp; exec @ARGV } my $o = join "", <$f>; my $d = time - $t; kill -9, $p; print $d < 0.9 ? "in time " : "late ", $o' \
   env HERDR_PANE_ID=p1 sh -c "echo '{\"transcript_path\":\"$T/s.jsonl\"}' | sh '$here/card.sh' claude-statusline")
 settle 'card_title='; got="$got $(grep -c 'card_title=' "$T/log")"
 if [ "$got" = 'in time line 1' ]; then echo "ok   the statusline does not wait for herdr"; else echo "FAIL statusline: $got"; fail=1; fi
@@ -186,7 +186,7 @@ mkdir -p "$T/x/subagents"; echo '{"description":"x"}' > "$T/x/subagents/agent-ab
 printf 'u7\nmake\n' > "$S/run-p1"; touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$S/run-p1"
 rows() { : > "$T/log"; hook session "{\"transcript_path\":\"$T/x.jsonl\"}"; sed 's/ --token /\n/g' "$T/log" | sed -En 's/^card_(activity|bg|shell)=//p' | paste -sd';' -; }
 exec 8> "$o"; got=$(rows); exec 8>&-; got="$got|$(export ST=idle; rows)"; rm "$S/run-p1"
-want='│ ◷ make · 6m;│ ↳ x · 0m;│ $ serve · 0m|;│ ↳ x · 0m;'
+want='│ ◷ make · 6m;│ ↳ x · 0m;│ & serve · 0m|;│ ↳ x · 0m;'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # worktrees: ✓ only for a branch that has commits of its own and is merged

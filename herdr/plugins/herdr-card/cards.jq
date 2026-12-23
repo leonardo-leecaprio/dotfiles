@@ -4,7 +4,7 @@
 #   out  pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
 #        workspace TAB <workspace id> TAB card_count=<agents per state>
 #        tab TAB <tab id> TAB <name>
-include "text";
+include "card-text";
 
 {working: "◐", blocked: "×", done: "✓"} as $icon
 # U+2800 looks like a space, and herdr does not trim it. In a tab name it also marks the names given here: one the
@@ -27,25 +27,26 @@ include "text";
     | $spaces[.workspace_id].label as $space
     # a card at rest is its title and its last line; the rest waits until the agent works again
     | (.agent_status == "working" or .agent_status == "blocked") as $open
-    # what the agent asks, in two rows. The file keeps the last question of the pane, which may be long answered
+    # what the agent asks, in up to four rows. The file keeps the last question of the pane, which may be long answered
     | (if .pin == "0" and .agent == "claude" then $fact.ask // "" else "" end) as $ask
-    | ($ask | if startswith("$") then cut(29) else wrap(29) end) as $lines
+    | ($ask | if . == "" then [] else rows(4) | map(line) end) as $lines
     | {
         # herdr's phone layout ignores the rows and lists this name after the tab and the state. It calls an agent
         # idle that finished while nobody was attached
         display_agent: (if $ask != "" then $ask else (if .agent_status == "done" then "✓ " else "" end) + (.terminal_title_stripped // .agent) end),
         card_pin: .pin,
         card_head: (if $head then "0" else "1" end),
-        card_group: (if $head then "━━ " + (if .pin == "0" then "needs you" else $space | fit(24) end) + " " | . + "━" * ([32 - cols, 1] | max) else "" end),
+        # only the group that waits has a heavy line
+        card_group: (if $head then (if .pin == "0" then ["━", "needs you"] else ["─", ($space | fit(24))] end) as [$l, $name]
+          | $l * 2 + " " + $name + " " | . + $l * ([32 - cols, 1] | max) else "" end),
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
         card_title: ((if $head then "" else $blank * 2 end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),
-        card_cmd: (if $ask != "" then $lines[0] | line else "" end),
-        card_cmd2: (if $lines[1] != "" then $lines[1] | line else "" end),
+        card_cmd: ($lines[0] // ""), card_cmd2: ($lines[1] // ""), card_cmd3: ($lines[2] // ""), card_cmd4: ($lines[3] // ""),
         card_where: (if $open and ($fact.branch // "") != "" then "⌥ " + $fact.branch | line else "" end),
         card_model: (if .agent_status == "working" and ($fact.model // "") != "" then
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line
           else "" end),
-        card_todo: (if $open and ($fact.plan // "") != "" then $fact.plan | line else "" end),
+        card_todo: (if .agent_status == "working" and ($fact.plan // "") != "" then $fact.plan | line else "" end),
         card_last: ("└ " + (if .pin == "0" then $space | fit(10)
           elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))
       }

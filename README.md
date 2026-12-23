@@ -15,15 +15,15 @@
 Each Claude or Codex agent shows as a card, grouped by workspace:
 
 ```
-━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━   workspace, on its most urgent card
+── EDR ───────────────────────   workspace, on its most urgent card
   ◐ Ghostty에서 이미지 붙여넣기     state and session title: ◐ working, × blocked (red), ✓ done (green), ○ idle (faint)
-  │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question, in two rows (only while blocked)
+  │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question, in up to four rows (only while blocked)
   │ ⌥ feat/windivert-sni          git branch of the directory it works in
   │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
   │ ◷ Run the tests · 6m          what it has been doing for 1m+: a tool, or `no output 4m`
   │ ↳ #11 WinDivert SNI … · 12m +1    running subagents: the first one's description, how long it has run, +N more
-  │ $ npm run build · 2m          background shell
+  │ & npm run build · 2m          background shell
   └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (gold 50%+, orange 75%+, red 90%+)
   ○ 매뉴얼 작성                    a card at rest, done or idle, folds to its title and last line
   └ tab 4 · 2h · ctx 58% ▰▰▰▱▱
@@ -64,21 +64,25 @@ when an agent waits, its command or question. It goes through the [Bark](https:/
 encrypted here (AES-256), so Bark's server and Apple cannot read it. An alert that could not be sent leaves a line
 in `~/.local/state/herdr-card/phone-failed`. Alerts are off until the phone is paired:
 
-1. Install Bark on the iPhone. `<key>` below is the part after the server name in the examples that it shows.
-2. Run `sh ~/.config/herdr/card/card.sh phone-setup 'https://api.day.app/<key>'` in a plain shell. The quotes matter to zsh.
-3. Type what it prints into Bark's Push Encryption, then press Enter for a test alert.
+1. Install Bark on the iPhone, open it and allow notifications. Tap the arrow beside Copy under the example and choose
+   "Copy Address and Key".
+2. On the Mac that runs herdr, in a shell of its own and not inside Claude, run
+   `sh ~/.config/herdr/card/card.sh phone-setup 'https://api.day.app/<key>'` with that address. The quotes matter to zsh.
+3. In Bark open "Encryption Settings", enter the Algorithm, Mode, Padding and Key it prints, and tap Done. Then press
+   Enter in the shell for a test alert. Every run of `phone-setup` makes a new key.
 
 Delete `~/.config/herdr/phone` to stop.
 
 ### Spaces panel
 
 The panel shows this Mac's load on top, then the agents per state of each workspace, with the marks of the cards
-(`×1 ✓1 ◐2 ○2`; `●` and `⚑` are agents marked unread or settled by hand), its branch and every linked worktree of
-its repo:
+(`×1 ✓1 ◐2 ○2`; `●` and `⚑` are agents marked unread or settled by hand), its branch and up to four linked worktrees
+of its repo, those in use first (`+8 more` counts the rest):
 
 ```
 cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
-  quota 7d 38% ↻4d11h              the account's Claude quota used, and when it resets; red with a `!` from 90%
+  quota 7d 38% ↻4d11h              the account's Claude quota used, and when it resets; red with a `!` from 90%; gone when no Claude
+                                   session has reported for 5 minutes
   ◐ EDR · ◐2 ○1
   main · 587 behind origin         GitHub's main has 587 commits this folder lacks; `22 to push` is the reverse
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
@@ -88,8 +92,8 @@ cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor cou
   ◐ TLR · ◐3
 ```
 
-CPU turns yellow at 90%. Memory turns yellow or red when macOS reports memory pressure, whatever the
-percentage, because macOS fills memory on purpose. Free disk turns yellow under 60 GB and red under
+CPU turns brown at 90%. Memory turns brown or red when macOS reports memory pressure, whatever the
+percentage, because macOS fills memory on purpose. Free disk turns brown under 60 GB and red under
 40 GB; a `Disk low: 39G free` notification then shows once, and not again until 60 GB are free.
 
 herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config.toml` that prints
@@ -107,14 +111,14 @@ Five plugins, no changes to herdr itself:
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font |
 | [herdr-spinner](https://github.com/hasuwini77/herdr-spinner) | the turning mark on a working card |
 | [Heeler](https://github.com/ZingerLittleBee/Heeler) | read and answer the agents from the iPhone |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo marker and popup, command awaiting approval, account quota, worktree rows, commits behind origin and to push, CPU / memory / free disk |
+| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo row and list, command awaiting approval, account quota, worktree rows, commits behind origin and to push, CPU / memory / free disk |
 
 The spinner runs one `herdr` command per working card and frame. At 0.4 s per frame and six working cards
 that is about 12% of one core, estimated from a measurement at 0.25 s.
 
-Heeler gives the paired phone a full SSH login: its key is a line in `~/.ssh/authorized_keys`. Turn this Mac off
-under Settings > Notifications in Heeler. It is on for every new Mac, and those alerts also come while somebody
-works over SSH; `card.sh phone` sends the alerts.
+Heeler gives the paired phone a full SSH login: its key is a line in `~/.ssh/authorized_keys`. Leave "Agent
+Notifications" off under Settings > Notifications in Heeler, as it is after installing: those alerts also come while
+somebody works over SSH. `card.sh phone` sends the alerts.
 
 ### Look
 
@@ -125,11 +129,13 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
 
 ### Keys
 
+`prefix` is Ctrl+B: press it, let go, then press the key.
+
 | Key | Does |
 |---|---|
 | `prefix+shift+1..9` | go to the n-th card; the first is the one that waits for you, when any does |
 | `prefix+g` | go to any agent |
-| `prefix+t` | todo list of the focused agent, opened under it; any key closes it |
+| `prefix+t` | todo list of the focused agent, opened under it; any key closes it. Only a session that worked in the Claude app has one |
 | `prefix+m`, `prefix+shift+m` | settle the agent, mark it unread |
 | `prefix+i` | inbox popup |
 
@@ -149,8 +155,8 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
   punctuation work in both. At this Mac's own screen herdr switches the layout for that key and back
   (`switch_ascii_input_source_in_prefix`).
 - Two attached windows of different size share one size, that of the window used last. If the agents look narrow,
-  press any key. One agent that stays at phone width was open in Heeler: run
-  `herdr agent attach <pane> --takeover` in a new tab, then close that tab.
+  press any key. One agent that stays at phone width was open in Heeler: open a
+  new tab, find its id with `herdr agent list`, run `herdr agent attach <id> --takeover` and close that tab.
 - `herdr/local.herdr-server.plist` starts the herdr server at login:
   `cp ~/dotfiles/herdr/local.herdr-server.plist ~/Library/LaunchAgents/`. Without it nothing runs after a reboot
   until somebody types `herdr`. A server that is first started over ssh may not read the login keychain, where
@@ -159,8 +165,8 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
   server started at login.
 - When the iPhone is the first to start herdr, Korean breaks in the shells (Heeler sets `LC_ALL=C`). Start it from a
   computer instead.
-- With FileVault on, somebody has to log in at this Mac after a reboot before Tailscale is up. Turn on "Launch at
-  login" in the Tailscale app.
+- With FileVault on, somebody has to log in at this Mac after a reboot before Tailscale is up. Turn on "Launch
+  Tailscale at login" in the Tailscale app.
 
 ### Set up on a new machine
 
@@ -196,7 +202,7 @@ herdr plugin install hasuwini77/herdr-spinner --ref b48615b1ad15657a01376d0fd52c
 echo '{ "style": "circle", "intervalMs": 400, "logos": false }' > "$(herdr plugin config-dir hasuwini77.spinner)/config.json"
 herdr plugin action invoke restart --plugin hasuwini77.spinner
 herdr plugin install ZingerLittleBee/Heeler --ref 63db479e402b0abfb9e7f47e7eb52c1912094796 --yes
-# in a window of at least 110x40: tick the 100.x (Tailscale) address with Space, press Enter, scan the QR code in
+# open "Scan to Pair" in the Heeler app first: the code lasts 2 minutes. In a window of at least 110x40: tick the 100.x (Tailscale) address with Space, press Enter, scan the QR code in
 # the Heeler app. Only the ticked addresses go to the phone, and the Wi-Fi one that is ticked works at home only.
 # The 100.x address works only while the Tailscale app is connected on the iPhone.
 herdr plugin action invoke heeler.pair
@@ -214,8 +220,9 @@ herdr server reload-agent-manifests
 
 A computer that attaches over ssh draws herdr with its own fonts. Without these it shows the brand icons as
 Chinese characters or ⑮ ⑯, and Hangul in a serif font. Run this there, with the address used for ssh, then quit
-and reopen Ghostty. `mini` can only attach again by itself when ssh logs in with a key: run `ssh-copy-id <user@host>`
-once if it asks for a password.
+and reopen Ghostty. `mini` can only attach again by itself when ssh logs in with a key. If ssh asks for a password,
+run `ssh-keygen -t ed25519` (Enter at each question; skip it if `~/.ssh/id_ed25519` exists) and then
+`ssh-copy-id <user@host>` once, before the command below. Replace `<user@host>`, brackets included, with that address.
 
 ```sh
 ssh <user@host> cat dotfiles/ghostty/remote-fonts.sh > /tmp/remote-fonts.sh && sh /tmp/remote-fonts.sh <user@host>
