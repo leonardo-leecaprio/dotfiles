@@ -179,8 +179,8 @@ if [ "$got" = 'card_ctx_mid=ctx 62' ]; then echo "ok   the last of three quick u
 mv "$T/herdr.fast" "$T/herdr"; rm "$T/.local/state/herdr-card/next-statusline"
 
 # waiting agents first, then by workspace; a stored question adds to what is known of a session
-stub nc 'cat > "$T/view"'; : > "$T/log"; echo '{"pane":"p1","branch":"main"}' > "$T/.local/state/herdr-card/facts-p1"; hook ask '{"tool_name":"Read"}'; ST=blocked sh "$here/card.sh" cards
-got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else . end) + " " + .order) | join(", ")' "$T/view") $(grep -c 'display-agent Read.*card_cmd=│ Read .*card_where=│ ⌥ main\|card_cmd=│ Read .*card_where=│ ⌥ main.*display-agent Read' "$T/log")"
+stub nc 'cat > "$T/view"'; : > "$T/log"; echo '{"pane":"p1","branch":"feat/x"}' > "$T/.local/state/herdr-card/facts-p1"; hook ask '{"tool_name":"Read"}'; ST=blocked sh "$here/card.sh" cards
+got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else . end) + " " + .order) | join(", ")' "$T/view") $(grep -c 'display-agent Read.*card_cmd=│ Read .*card_where=│ ⌥ feat/x\|card_cmd=│ Read .*card_where=│ ⌥ feat/x.*display-agent Read' "$T/log")"
 want='card_pin asc, workspace_order asc, card_head asc, rank asc, state_change_seq desc 1'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 

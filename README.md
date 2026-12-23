@@ -19,7 +19,7 @@ Each Claude or Codex agent shows as a card. Working agents are grouped by worksp
   ◐ Ghostty에서 이미지 붙여넣기     state and session title: ◐ working, × blocked (red), ✓ done (green), ○ idle (faint)
   │ $ git push origin feat/sta…   what waits for approval, a command or a tool (`Edit src/x.rs`), or `? …` for a question,
                                   in up to four rows (only while blocked)
-  │ ⌥ feat/windivert-sni          git branch of the directory it works in
+  │ ⌥ feat/windivert-sni          git branch of the directory it works in, unless main (Spaces shows it) or named above
   │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
   │ ◷ Run the tests · 6m ↳2 &1    what it does: a tool it has run for 1m+, else its first running subagent

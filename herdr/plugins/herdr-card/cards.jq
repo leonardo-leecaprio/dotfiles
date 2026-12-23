@@ -54,7 +54,9 @@ include "card-text";
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
         card_title: ((if $head then "" else $blank * 2 end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),
         card_cmd: ($lines[0] // ""), card_cmd2: ($lines[1] // ""), card_cmd3: ($lines[2] // ""), card_cmd4: ($lines[3] // ""),
-        card_where: (if $open and ($fact.branch // "") != "" then "⌥ " + $fact.branch | line else "" end),
+        # the branch, unless it is the main one, which the workspace's row in Spaces shows, or the question names it
+        card_where: (if $open and ($fact.branch // "" | IN("", "main", "master") | not) and ($ask | contains($fact.branch) | not)
+          then "⌥ " + $fact.branch | line else "" end),
         card_model: (if .agent_status == "working" and ($fact.model // "") != "" then
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line
           else "" end),

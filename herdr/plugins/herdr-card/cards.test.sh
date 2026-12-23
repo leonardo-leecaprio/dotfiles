@@ -55,7 +55,6 @@ p4
   │ fix/rss-date
   │ --force-with-lease && echo
   │ done now
-  │ ⌥ fix/rss-date
   └ 블로그
 p6
   ⠀⠀○ 사진 정리
