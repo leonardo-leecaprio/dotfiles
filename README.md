@@ -5,6 +5,7 @@
 | `herdr/config.toml` | `~/.config/herdr/config.toml` (herdr TUI) |
 | `herdr/plugins/herdr-card/` | linked as a herdr plugin; `~/.config/herdr/card` points here |
 | `herdr/agent-detection/claude.toml` | linked from `~/.config/herdr/agent-detection/claude.toml`: herdr's Claude screen rules plus one that reads running background shells as working. It shadows herdr's remote rules, so re-copy them when `herdr server agent-manifests` shows a newer remote |
+| `herdr/local.herdr-server.plist` | `~/Library/LaunchAgents/` (herdr at login) |
 | `ghostty/config.ghostty` | `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` |
 | `ghostty/remote-fonts.sh` | run on a computer that attaches over ssh: copies the fonts, the font map and the look to it |
 
@@ -114,6 +115,20 @@ hooks with `|| true`, so a broken script never blocks Claude; `uninstall` remove
 
 Keys: `prefix+t` todo list of the focused agent (opens under it, any key closes), `prefix+m` settle, `prefix+shift+m` mark unread, `prefix+i` inbox popup,
 `prefix+g` go to any agent, `prefix+shift+1..9` to the n-th card.
+
+### Over ssh
+
+- A link under Ctrl+click opens in the browser of the Mac that runs herdr. Cmd+Shift+click opens it where you sit.
+- In Hangul mode the key after Ctrl+B does nothing. Switch to the English layout first; shifted digits and
+  punctuation work in both.
+- Two attached windows of different size share one size, that of the window used last. If the agents look narrow,
+  press any key.
+- `herdr/local.herdr-server.plist` starts the herdr server at login:
+  `cp ~/dotfiles/herdr/local.herdr-server.plist ~/Library/LaunchAgents/`. Without it nothing runs after a reboot
+  until somebody types `herdr`. A server that is first started over ssh may not read the login keychain, where
+  Claude keeps its credentials, and hands `SSH_CONNECTION` to its panes. Plannotator then listens on every network
+  interface without a login; `PLANNOTATOR_REMOTE=0` prevents that.
+- With FileVault on, somebody has to log in at this Mac after a reboot before Tailscale is up.
 
 ### Set up on a new machine
 

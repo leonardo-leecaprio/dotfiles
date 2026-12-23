@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Starts the herdr server at login, so that a reboot needs nobody at this Mac but for the login itself.
+     Started here and not over ssh, it can read the login keychain, where Claude keeps its credentials, and its
+     panes get no SSH_CONNECTION, which makes Plannotator listen on every network interface.
+     No KeepAlive: "herdr server stop" must stay stopped. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>local.herdr-server</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/zsh</string>
+		<string>-lic</string>
+		<string>exec herdr server</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>LANG</key>
+		<string>en_US.UTF-8</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+</dict>
+</plist>
