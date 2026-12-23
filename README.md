@@ -16,14 +16,13 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
 ```
 ━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━   workspace, on its most urgent card
   ◐ Ghostty에서 이미지 붙여넣기     state and session title: ◐ working, × blocked (red), ✓ done (green), ○ idle (faint)
+  │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question (only while blocked)
   │ ⎇ feat/windivert-sni          git branch of the directory it works in
   │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
   │ ⏱ Run the tests · 6m          what it has been doing for 1m+: a tool, or `no output 4m`
   │ ↳ #11 WinDivert SNI … · 12m +1    running subagents: the first one's description, how long it has run, +N more
   │ $ npm run build · 2m          background shell
-  │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question (only while blocked)
-  │ quota 7d 38% ↻4d11h           the account's quota, on the top Claude card
   └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
   ○ 매뉴얼 작성                    an idle card folds to its title and last line
   └ tab 4 · 2h · ctx 58% ▰▰▰▱▱
@@ -63,6 +62,7 @@ branch and every linked worktree of its repo:
 
 ```
 cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
+  quota 7d 38% ↻4d11h              the account's Claude quota used, and when it resets; red with a `!` from 90%
   ● EDR · ▸2 ○1
   main · 587 behind origin         GitHub's main has 587 commits this folder lacks; `22 to push` is the reverse
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
@@ -80,10 +80,6 @@ herdr runs `card.sh usage` every 10 s through a `tab_bar_right` entry in `config
 nothing; if it stops, the row disappears within 30 s. `behind origin` and `to push` are as of the last
 `git fetch`. A checkout nobody pulls, because the work happens in worktrees, stays behind; that is
 harmless.
-
-The top Claude card
-also shows the account's quota, `quota 7d 38% ↻4d11h`, with the time until it resets. From 90% the row turns
-red and the window gets a `!`.
 
 Five plugins, no changes to herdr itself:
 

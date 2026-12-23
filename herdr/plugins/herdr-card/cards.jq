@@ -1,6 +1,6 @@
 # cards.jq: everything on screen that depends on more than one session: each card's place, state and folding, the
-# account's quota, the names of the tabs. card.sh cards carries out what this prints.
-#   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask}}, quota}
+# names of the tabs. card.sh cards carries out what this prints.
+#   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask}}}
 #   out  pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
 #        tab TAB <tab id> TAB <name>
 include "text";
@@ -18,8 +18,6 @@ include "text";
 | (group_by(if .pin == "0" then "" else .workspace_id end)
     # the top card of a group is the most urgent one, as herdr-agent-inbox ranks them; it carries the group's name
     | map(min_by([(.workspace_id as $w | if .pin == "0" then $order | index($w) else 0 end), .tokens.rank // "9"]).pane_id)) as $heads
-| (map(select(.agent == "claude")) | sort_by(.pane_id as $p | .workspace_id as $w
-    | [.pin, ($order | index($w)), ($heads | index($p) == null), .tokens.rank // "9"]) | first.pane_id) as $top
 | (.[]
     | . as $a
     | ($heads | index($a.pane_id) != null) as $head
@@ -37,14 +35,13 @@ include "text";
         card_group: (if $head then "━━ " + (if .pin == "0" then "needs you" else $space | fit(24) end) + " " | . + "━" * ([32 - cols, 1] | max) else "" end),
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
         card_title: ((if $head then "" else $blank * 2 end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),
+        # the last question or command of the pane, which may be long answered
+        card_cmd: (if .pin == "0" and ($fact.ask // "") != "" then $fact.ask | line else "" end),
         card_where: (if $open and ($fact.branch // "") != "" then "⎇ " + $fact.branch | line else "" end),
         card_model: (if $open and ($fact.model // "") != "" then
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line
           else "" end),
         card_todo: (if $open and ($fact.plan // "") != "" then $fact.plan | line else "" end),
-        # the last question or command of the pane, which may be long answered
-        card_cmd: (if .pin == "0" and ($fact.ask // "") != "" then $fact.ask | line else "" end),
-        card_quota: (if .pane_id == $top and ($in.quota // "") != "" then $in.quota | line else "" end),
         card_last: ("└ " + (if .pin == "0" then $space | fit(10)
           elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))
       }

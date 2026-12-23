@@ -3,8 +3,7 @@
 here=$(cd "$(dirname "$0")" && pwd); fail=0
 input=$(jq -n '
   def agent($p; $w; $t; $s; $rank; $title): {agent: "claude", pane_id: $p, workspace_id: $w, tab_id: $t, agent_status: $s, terminal_title_stripped: $title, tokens: {rank: $rank}};
-  {quota: "quota 7d 51% ↻4d10h",
-   facts: {
+  {facts: {
      p1: {branch: "feat/payment-retry", model: "Opus 5.6", effort: "high", plan: "≡ 3/5 재시도 간격을 인자로 바꾸고 테스트 추가"},
      p2: {branch: "main", model: "Opus 5.6", effort: "xhigh"},
      p3: {branch: "docs/a-branch-name-that-does-not-fit", model: "Sonnet 5.6", effort: "medium", ask: "$ answered long ago"},
@@ -27,7 +26,7 @@ draw() {
   printf '%s' "$1" | jq -L "$here" -rf "$here/cards.jq" | while IFS= read -r l; do
     case "$l" in tab*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
     printf '%s\n' "$l" | cut -f2
-    for k in card_group card_title card_where card_model card_todo card_cmd card_quota card_last; do
+    for k in card_group card_title card_cmd card_where card_model card_todo card_last; do
       printf '%s\n' "$l" | tr '\t' '\n' | sed -n "s/^$k=\(..*\)/  \1/p"
     done
   done | sed "s/$(printf '\356\206\240')/C/"
@@ -51,7 +50,6 @@ p4
   ━━ needs you ━━━━━━━━━━━━━━━━━━━
   × RSS 피드
   │ $ git push --force origin fi…
-  │ quota 7d 51% ↻4d10h
   └ 블로그
 p6
   ━━ 블로그 ━━━━━━━━━━━━━━━━━━━━━━
@@ -65,7 +63,7 @@ got=$(draw "$input")
 if [ "$got" = "$want" ]; then echo "ok   cards"; else echo "FAIL cards"; printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"; fail=1; fi
 
 # every row fits beside a scrollbar: 31 columns under the title
-wide=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep -E '^card_(where|model|todo|cmd|quota|last|group)=' | sed 's/^[a-z_]*=//' |
+wide=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep -E '^card_(where|model|todo|cmd|last|group)=' | sed 's/^[a-z_]*=//' |
   jq -L "$here" -Rr 'include "text"; select(cols > (if startswith("━") then 32 else 31 end))')
 if [ -z "$wide" ]; then echo "ok   no row is too wide"; else echo "FAIL too wide: $wide"; fail=1; fi
 

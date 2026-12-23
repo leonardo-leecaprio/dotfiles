@@ -54,27 +54,25 @@ row_gap = 0 # herdr-agent-usage
 claude = [
   [{ token = "$card_group", fg = "#574f42", bold = true }],
   [{ token = "$card_title", fg = "#2f2a22", bold = true, dim = false, rules = [{ starts_with = "×", fg = "#a8233f" }, { starts_with = "⠀⠀×", fg = "#a8233f" }, { starts_with = "✓", fg = "#3f5c20" }, { starts_with = "⠀⠀✓", fg = "#3f5c20" }, { starts_with = "○", fg = "#5d5445", bold = false }, { starts_with = "⠀⠀○", fg = "#5d5445", bold = false }] }],
+  [{ token = "$card_cmd", fg = "#a8233f" }],
   [{ token = "$card_where", fg = "#5d5445" }],
   [{ token = "$card_model", fg = "#574f42" }, { token = "$spin", fg = "#7f4410", bold = true, dim = false }],
   [{ token = "$card_todo", fg = "#7d4672" }],
   [{ token = "$card_activity", fg = "#5d5445" }],
   [{ token = "$card_bg", fg = "#185c57" }],
   [{ token = "$card_shell", fg = "#185c57" }],
-  [{ token = "$card_cmd", fg = "#a8233f" }],
-  [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }],
   [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7f4410" }, { token = "$card_ctx_hi", fg = "#8c3a12" }, { token = "$card_ctx_crit", fg = "#a8233f", bold = true }],
 ]
 codex = [
   [{ token = "$card_group", fg = "#574f42", bold = true }],
   [{ token = "$card_title", fg = "#2f2a22", bold = true, dim = false, rules = [{ starts_with = "×", fg = "#a8233f" }, { starts_with = "⠀⠀×", fg = "#a8233f" }, { starts_with = "✓", fg = "#3f5c20" }, { starts_with = "⠀⠀✓", fg = "#3f5c20" }, { starts_with = "○", fg = "#5d5445", bold = false }, { starts_with = "⠀⠀○", fg = "#5d5445", bold = false }] }],
+  [{ token = "$card_cmd", fg = "#a8233f" }],
   [{ token = "$card_where", fg = "#5d5445" }],
   [{ token = "$card_model", fg = "#574f42" }, { token = "$spin", fg = "#7f4410", bold = true, dim = false }],
   [{ token = "$card_todo", fg = "#7d4672" }],
   [{ token = "$card_activity", fg = "#5d5445" }],
   [{ token = "$card_bg", fg = "#185c57" }],
   [{ token = "$card_shell", fg = "#185c57" }],
-  [{ token = "$card_cmd", fg = "#a8233f" }],
-  [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }],
   [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7f4410" }, { token = "$card_ctx_hi", fg = "#8c3a12" }, { token = "$card_ctx_crit", fg = "#a8233f", bold = true }],
 ]
 
@@ -127,8 +125,9 @@ description = "open agent inbox popup"
 
 [ui.sidebar.spaces]
 rows = [
-  # herdr-card: this Mac's usage on the first workspace, a light rule on the others
+  # herdr-card: this Mac's usage and the account's quota on the first workspace, a light rule on the others
   [{ token = "$card_rule", fg = "#c9bca3" }, { token = "$card_cpu_n", fg = "#5d5445" }, { token = "$card_cpu_mid", fg = "#7f4410" }, { token = "$card_mem_n", fg = "#5d5445" }, { token = "$card_mem_mid", fg = "#7f4410" }, { token = "$card_mem_crit", fg = "#a8233f", bold = true }, { token = "$card_disk_n", fg = "#5d5445" }, { token = "$card_disk_mid", fg = "#7f4410" }, { token = "$card_disk_crit", fg = "#a8233f", bold = true }],
+  [{ token = "$card_quota", fg = "#5d5445", rules = [{ contains = "!", fg = "#a8233f", bold = true }] }],
   ["state_icon", "workspace", "$agents"],
   ["branch", { token = "$card_sync", fg = "#5d5445" }],
   # herdr-card: linked worktrees, ● in use, ✓ merged, ○ neither

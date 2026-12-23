@@ -273,7 +273,7 @@ E
       todo=$(plan "$scan" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
       rm -f "$scan"
       printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
-      # the quota is the account's, so cards.jq shows it on one card only
+      # shown by usage
       printf '%s' "$quota" | put "$state/quota"
       # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
       act=""; [ "$status" = working ] && act=$(doing "$transcript" $((bg + shells)))
@@ -342,7 +342,7 @@ cards)
   set -f # a title may hold a "*"
   # shellcheck disable=SC2046
   printf '%s' "$snapshot" |
-    jq -cs --arg quota "$(cat "$state/quota" 2>/dev/null)" '{snapshot: .[0].result.snapshot, facts: (reduce .[1:][] as $f ({}; .[$f.pane] += $f)), $quota}' - $(ls "$state" | sed -En "s#^(facts|ask)-#$state/&#p") |
+    jq -cs '{snapshot: .[0].result.snapshot, facts: (reduce .[1:][] as $f ({}; .[$f.pane] += $f))}' - $(ls "$state" | sed -En "s#^(facts|ask)-#$state/&#p") |
     jq -L "$here" -rf "$here/cards.jq" |
     while IFS= read -r line; do
       IFS='	'
@@ -400,7 +400,8 @@ worktrees)
   done
   ;;
 usage)
-  # row 0 of the Spaces panel: this Mac's usage on the first workspace, a light rule on the others. herdr
+  # row 0 of the Spaces panel: this Mac's usage on the first workspace, with the account's quota below it, and a
+  # light rule on the others. herdr
   # indents every row but a space's first, so without the rule the names would not line up.
   # The tokens expire after 30 s, so numbers from a stopped updater disappear instead of going stale.
   # iostat's columns are 3 wide and touch at 100 ("  0  0100"), so cut idle by position
@@ -419,14 +420,14 @@ usage)
   elif [ $disk_lv = crit ] && [ ! -f "$state/disk-low" ]; then : > "$state/disk-low"; herdr notification show "Disk low" --body "${disk}G free" >/dev/null 2>&1; fi
   IFS='
 '
-  row=$(level_tokens cpu $cpu_lv "cpu $cpu%"; level_tokens mem $mem_lv "mem $mem%"; level_tokens disk $disk_lv "${disk}G free"; echo card_rule=)
+  row=$(level_tokens cpu $cpu_lv "cpu $cpu%"; level_tokens mem $mem_lv "mem $mem%"; level_tokens disk $disk_lv "${disk}G free"; echo "card_quota=$(cat "$state/quota" 2>/dev/null)"; echo card_rule=)
   # a worktree workspace nested under its repo gets no rule: herdr draws its "└─" on row 0
   for ws in $(herdr workspace list 2>/dev/null | jq -r '.result.workspaces | to_entries[]
     | select(.key == 0 or .value.worktree.is_linked_worktree != true) | .value.workspace_id'); do
     set --
     for t in $row; do set -- "$@" --token "$t"; done
     herdr workspace report-metadata "$ws" --source user:card --ttl-ms 30000 "$@" >/dev/null 2>&1
-    row=$(level_tokens cpu; level_tokens mem; level_tokens disk; echo "card_rule=┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
+    row=$(level_tokens cpu; level_tokens mem; level_tokens disk; echo card_quota=; echo "card_rule=┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
   done
   # with every agent idle nothing else refreshes the branch and worktree rows, or the mark of a finished agent
   # that somebody has looked at
