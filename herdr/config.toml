@@ -10,11 +10,11 @@ auto_switch = false
 accent = "#1f5877"
 panel_bg = "#f2ecdf"
 sidebar_bg = "#ebe3d3"
-active_row_bg = "#e4dac6"
+active_row_bg = "#fffcf5"
 selection_bg = "#dcd0ba"
 surface0 = "#e2d8c5"
 surface1 = "#d3c7b0"
-surface_dim = "#c9bca3"
+surface_dim = "#d6c9b2"
 overlay0 = "#5d5445"
 overlay1 = "#574f42"
 text = "#2f2a22"
@@ -28,7 +28,7 @@ teal = "#185c57"
 peach = "#8c3a12"
 
 [ui]
-sidebar_width = 34 # herdr-card: fits "icon · Claude/Sonnet 5.5 · medium"
+sidebar_width = 36 # herdr-card: text.jq cuts its rows to this
 agent_panel_sort = "spaces"
 # herdr-card: not a tab bar entry. It prints nothing, so none shows; herdr only runs it every 10 s to
 # refresh the Spaces panel, one run at a time.
@@ -127,18 +127,12 @@ description = "open agent inbox popup"
 rows = [
   # herdr-card: this Mac's usage on the first workspace, a light rule on the others
   [{ token = "$card_rule", fg = "#c9bca3" }, { token = "$card_cpu_n", fg = "#5d5445" }, { token = "$card_cpu_mid", fg = "#7f4410" }, { token = "$card_mem_n", fg = "#5d5445" }, { token = "$card_mem_mid", fg = "#7f4410" }, { token = "$card_mem_crit", fg = "#a8233f", bold = true }, { token = "$card_disk_n", fg = "#5d5445" }, { token = "$card_disk_mid", fg = "#7f4410" }, { token = "$card_disk_crit", fg = "#a8233f", bold = true }],
-  ["state_icon", "workspace", "$agents", { token = "$busy", fg = "#5d5445" }],
+  ["state_icon", "workspace", "$agents"],
   ["branch", { token = "$card_sync", fg = "#5d5445" }],
   # herdr-card: linked worktrees, ● in use, ✓ merged, ○ neither
   [{ token = "$card_wt_1", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_2", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_3", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_4", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
-  [{ token = "$card_wt_5", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
-  [{ token = "$card_wt_6", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
-  [{ token = "$card_wt_7", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
-  [{ token = "$card_wt_8", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
-  [{ token = "$card_wt_9", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
-  [{ token = "$card_wt_10", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_more", fg = "#5d5445" }],
 ]

@@ -6,9 +6,9 @@ def cols: explode | map(if . >= 4352 and (. <= 4447 or (. >= 11904 and . <= 5520
 def fit($n): if cols <= $n then . else
     reduce (explode[] | [.] | implode) as $c ({text: "", width: 0};
       if .full or .width + ($c | cols) > $n - 1 then .full = true else .text += $c | .width += ($c | cols) end)
-    | .text + "…" end;
+    | (.text | rtrimstr(" ")) + "…" end;
 
-# one line of a card under its title: 30 columns, 29 beside a scrollbar, 2 of them for the branch. The tail
-# (a duration, a count) always stays whole.
-def line($tail): "│ " + fit(27 - ($tail | cols)) + $tail;
+# one line of a card under its title, for sidebar_width = 36: 31 columns beside a scrollbar, 2 of them for the
+# branch. The tail (a duration, a count) always stays whole.
+def line($tail): "│ " + fit(29 - ($tail | cols)) + $tail;
 def line: line("");

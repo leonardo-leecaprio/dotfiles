@@ -32,7 +32,7 @@ want='p2
   ⠀⠀○ 장바구니 속도 개선
   └ 티켓 개발…
 p1
-  ━━ 쇼핑몰 앱 ━━━━━━━━━━━━━━━━━
+  ━━ 쇼핑몰 앱 ━━━━━━━━━━━━━━━━━━━
   ◐ 결제 재시도 테스트
   │ ⎇ feat/payment-retry
   │ C  Opus 5.6 · high
@@ -41,25 +41,25 @@ p1
   └ tab 1
 p3
   ⠀⠀✓ 문서
-  │ ⎇ docs/a-branch-name-that-…
+  │ ⎇ docs/a-branch-name-that-do…
   │ C  Sonnet 5.6 · medium
   └ tab 3
 p4
-  ━━ 블로그 ━━━━━━━━━━━━━━━━━━━━
+  ━━ 블로그 ━━━━━━━━━━━━━━━━━━━━━━
   × RSS 피드
   └ tab 1'
 got=$(draw "$input")
 if [ "$got" = "$want" ]; then echo "ok   cards"; else echo "FAIL cards"; printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"; fail=1; fi
 
-# every row fits beside a scrollbar: 29 columns under the title
+# every row fits beside a scrollbar: 31 columns under the title
 wide=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep -E '^card_(where|model|todo|quota|last|group)=' | sed 's/^[a-z_]*=//' |
-  jq -L "$here" -Rr 'include "text"; select(cols > (if startswith("━") then 30 else 29 end))')
+  jq -L "$here" -Rr 'include "text"; select(cols > (if startswith("━") then 32 else 31 end))')
 if [ -z "$wide" ]; then echo "ok   no row is too wide"; else echo "FAIL too wide: $wide"; fail=1; fi
 
 # a card that already shows all of this is left alone, so a run without news calls herdr for nothing
 same=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjson in "$input" '
   reduce (inputs | split("\t")) as $l ($in; reduce $l[1:][] as $t (.; ($t | index("=")) as $i
-    | (.snapshot.agents[] | select(.pane_id == $l[0]).tokens[$t[:$i]]) = $t[$i + 1:]))')
+    | (.snapshot.agents[] | select(.pane_id == $l[0])) |= if $t[:$i] == "display_agent" then .display_agent = $t[$i + 1:] else .tokens[$t[:$i]] = $t[$i + 1:] end))')
 got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq")
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 

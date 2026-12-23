@@ -106,7 +106,7 @@ act() {
   got=$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')
   if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
 }
-act '{"command":"cd /a/b && npm test","description":"전체 테스트를 병렬로 실행"}' '│ ⏱ 전체 테스트를 병렬… · 6m'
+act '{"command":"cd /a/b && npm test","description":"전체 테스트를 병렬로 실행"}' '│ ⏱ 전체 테스트를 병렬로… · 6m'
 act '{"command":"cd /a/b && npm test"}' '│ ⏱ $ npm test · 6m'
 
 # the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret

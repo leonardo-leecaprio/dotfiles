@@ -22,8 +22,10 @@ include "text";
 # an idle card is its title and its last line; the rest waits until the agent works again
 | (.agent_status == "working" or .agent_status == "blocked" or .agent_status == "done") as $open
 | {
+    # herdr's phone layout ignores the rows and lists this name
+    display_agent: (.terminal_title_stripped // ""),
     card_head: (if $head then "0" else "1" end),
-    card_group: (if $head then "━━ " + ($spaces[.workspace_id].label | fit(24)) + " " | . + "━" * ([30 - cols, 1] | max) else "" end),
+    card_group: (if $head then "━━ " + ($spaces[.workspace_id].label | fit(24)) + " " | . + "━" * ([32 - cols, 1] | max) else "" end),
     # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
     # (U+2800 is blank, and herdr does not trim it)
     card_title: ((if $head then "" else "⠀⠀" end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),
@@ -35,6 +37,6 @@ include "text";
     card_quota: (if .pane_id == $top and ($in.quota // "") != "" then $in.quota | line else "" end),
     card_last: ("└ " + (if $tab | test("^[0-9]+$") then "tab " + $tab else $tab | fit(10) end))
   }
-| with_entries(select(.value != ($a.tokens[.key] // "")))
+| with_entries(select(.value != ((if .key == "display_agent" then $a.display_agent else $a.tokens[.key] end) // "")))
 | select(length > 0)
 | [$a.pane_id, (to_entries[] | .key + "=" + .value)] | join("\t")

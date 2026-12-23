@@ -332,12 +332,15 @@ cards)
       IFS=' '
       pane=$1; shift
       n=$#
-      while [ "$n" -gt 0 ]; do set -- "$@" --token "$1"; shift; n=$((n - 1)); done
+      while [ "$n" -gt 0 ]; do
+        case "$1" in display_agent=*) set -- "$@" --display-agent "${1#*=}" ;; *) set -- "$@" --token "$1" ;; esac
+        shift; n=$((n - 1))
+      done
       herdr pane report-metadata "$pane" --source user:card "$@" >/dev/null 2>&1
     done
   ;;
 worktrees)
-  # every linked worktree of each workspace's repo as Spaces rows card_wt_1..10 (+ card_wt_more):
+  # every linked worktree of each workspace's repo as Spaces rows card_wt_1..4 (+ card_wt_more; more would push the other workspaces off the panel):
   #   ● in use: a pane's cwd, a Claude session or its running subagent is inside it
   #   ✓ merged: its branch has a commit of its own and is in the main checkout's HEAD or origin/HEAD
   #   ○ neither
@@ -370,9 +373,9 @@ worktrees)
       awk '{ if ($2) s = $2 " behind origin"; if ($1) s = s (s ? ", " : "") $1 " to push"; print s }')
     set -- --token "card_sync=$sync"
     k=1
-    while [ $k -le 10 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$rows" | sed -n "${k}p")"; k=$((k + 1)); done
+    while [ $k -le 4 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$rows" | sed -n "${k}p")"; k=$((k + 1)); done
     n=$(printf '%s' "$rows" | grep -c .)
-    more=""; [ "$n" -gt 10 ] && more="+$((n - 10)) more"
+    more=""; [ "$n" -gt 4 ] && more="+$((n - 4)) more"
     herdr workspace report-metadata "$ws" --source user:card "$@" --token "card_wt_more=$more" >/dev/null 2>&1
   done
   ;;
