@@ -29,7 +29,7 @@ draw() {
     # a working card's title, as card.sh spin sends it with its first mark
     case "$l" in spin*) printf 'spin %s %s\n' "$(printf '%s\n' "$l" | cut -f2)" "$(printf '%s\n' "$l" | cut -f3 | jq -r .params.tokens.card_title | sed 's/@F@/⠋/')"; continue ;; esac
     printf '%s\n' "$l" | cut -f2
-    for k in card_group card_title card_cmd card_cmd2 card_cmd3 card_cmd4 card_where card_model card_todo card_last; do
+    for k in card_group card_title card_tag card_said card_said2 card_cmd card_cmd2 card_cmd3 card_cmd4 card_where card_model card_todo card_last card_since; do
       printf '%s\n' "$l" | tr '\t' '\n' | sed -n "s/^$k=\(..*\)/  \1/p"
     done
   done | sed "s/$(printf '\356\206\240')/C/"
@@ -37,8 +37,8 @@ draw() {
 want='view ×1 ✓1 ●1 ○3
 p2
   ── at rest ─────────────────────
-  ○ 장바구니 속도 개선
-  └ ⇧4 쇼핑몰 앱
+  ○ 장바구니 속도…
+  ⇧4 쇼핑몰 앱
 p1
   ── 쇼핑몰 앱 ───────────────────
   │ ⌥ feat/payment-retry
@@ -49,7 +49,7 @@ spin p1 ⠋ 결제 재시도 테스트
 p3
   ── finished ────────────────────
   ✓ 문서
-  └ ⇧2 쇼핑몰 앱
+  ⇧2 쇼핑몰 앱
 p4
   ━━ needs you ━━━━━━━━━━━━━━━━━━━
   × RSS 피드
@@ -60,7 +60,7 @@ p4
   └ ⇧1 블로그
 p6
   ⠀⠀○ 사진 정리
-  └ ⇧5 블로그
+  ⇧5 블로그
 tab t1 1⠀결제 재시도 테…
 tab t3 3⠀문서
 tab t4 1⠀RSS 피드
@@ -94,9 +94,9 @@ got=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' |
 want='장바구니 속도 개선|결제 재시도 테스트|✓ 문서|$ git push origin fix/rss-date --force-with-lease && echo done now|사진 정리'
 if [ "$got" = "$want" ]; then echo "ok   the names in the phone list"; else echo "FAIL phone list: $got"; fail=1; fi
 
-# when the agent stops, its open rows are cleared and it goes to the cards at rest, with its workspace
+# when the agent stops, its open rows are cleared and it goes to the cards at rest, folded to one row with its workspace
 got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -E '^(pane	p1|workspace)' | tr '\t' '|')
-want='pane|p1|card_pin=3|card_group=── at rest ─────────────────────|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=|card_last=└ ⇧3 쇼핑몰 앱
+want='pane|p1|card_pin=3|card_group=── at rest ─────────────────────|card_title=○ 결제 재시도…|card_where=|card_model=|card_todo=|card_tag=⇧3 쇼핑몰 앱|card_last=
 workspace|w1|card_work='
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 
@@ -106,11 +106,11 @@ if [ "$got" = 1 ]; then echo "ok   a folded card drops its activity"; else echo 
 
 # a finished agent that was settled by hand goes to the cards at rest, after the idle ones
 got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p3").tokens.flag) = "⚑"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '|' | cut -d'|' -f4-)
-if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_pos=04|card_last=└ ⇧4 쇼핑몰 앱' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
+if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_pos=04|card_tag=⇧4 쇼핑몰 앱' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
 
 # an agent marked unread (●) waits under "finished" too, with a ● of its own
 got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p2").tokens.flag) = "●"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p2' | tr '\t' '|' | cut -d'|' -f4-)
-if [ "$got" = 'card_pin=1|card_head=1|card_title=⠀⠀● 장바구니 속도 개선|card_pos=03|card_last=└ ⇧3 쇼핑몰 앱' ]; then echo "ok   an unread card"; else echo "FAIL unread: $got"; fail=1; fi
+if [ "$got" = 'card_pin=1|card_head=1|card_title=⠀⠀● 장바구니 속도…|card_pos=03|card_tag=⇧3 쇼핑몰 앱' ]; then echo "ok   an unread card"; else echo "FAIL unread: $got"; fail=1; fi
 
 # a finished agent that closed its turn with a question shows it, in up to two rows; once it is looked at, no more
 got=$(printf '%s' "$input" | jq '.facts.p3.said = "PR을 지금 열까요, 아니면 테스트를 더 돌릴까요?"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '\n' | sed -n 's/^card_said2\{0,1\}=//p' | paste -sd'|' -)

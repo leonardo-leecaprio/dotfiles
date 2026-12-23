@@ -342,7 +342,9 @@ E
   # shellcheck disable=SC2046
   printf '%s\n' "$dir" $(for id in $ids; do tail -n 20 "${transcript%.jsonl}/subagents/agent-$id.jsonl" 2>/dev/null | grep -o '"cwd":"[^"]*"' | tail -1 | cut -d'"' -f4; done) > "$state/wt-$HERDR_PANE_ID"
   facts "$(branch "$dir")" "${model% (*}" "$effort" "$todo"
-  publish $(ctx_tokens "$ctx") "card_activity=$act"
+  # at rest only a context of 75%+ shows: the card folds to its title row
+  case "$status" in working | blocked) ctxt=$(ctx_tokens "$ctx") ;; *) [ "$ctx" -ge 75 ] && ctxt=$(ctx_tokens "$ctx") || ctxt=$(level_tokens ctx) ;; esac
+  publish $ctxt "card_activity=$act"
   ;;
 tool)
   # the main agent's tool in flight, for the activity row: its tool_use_id, then what it does in words, else the

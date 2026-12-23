@@ -226,6 +226,11 @@ HERDR_PLUGIN_EVENT_JSON='{"data":{"pane_id":"p1","agent_status":"working"}}' sh 
 echo '{"ask":"$ new"}' > "$f"; HERDR_PLUGIN_EVENT_JSON='{"data":{"pane_id":"p1","agent_status":"idle"}}' sh "$here/card.sh" changed; got="$got$(ls "$f" 2>/dev/null | wc -l | tr -d ' ')"
 rm -f "$f"; if [ "$got" = '101' ]; then echo "ok   an old question goes"; else echo "FAIL old question: $got"; fail=1; fi
 
+# at rest the context shows only from 75%, as the card folds to its title row
+ctxs() { : > "$T/log"; ST=$1 hook session "{\"transcript_path\":\"$q4\",\"context_window\":{\"used_percentage\":$2}}"; sed 's/ --token /\n/g' "$T/log" | grep -o '^card_ctx_[a-z]*=.*[^ ]' | paste -sd',' -; }
+got="$(ctxs idle 58)|$(ctxs idle 82)|$(ctxs working 58)"
+if [ "$got" = '|card_ctx_hi=ctx 82% ▰▰▰▰▱|card_ctx_mid=ctx 58%' ]; then echo "ok   context at rest"; else echo "FAIL context at rest: $got"; fail=1; fi
+
 # the todo row of a Claude Code session: TaskCreate results name each task, TaskUpdate moves it on or deletes it
 k="$T/k.jsonl"; r() { printf '{"type":"user","message":{"content":[{"type":"tool_result","content":%s}]}}\n' "$1" >> "$k"; }
 u() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"%s","status":"%s"}}]}}\n' "$1" "$2" >> "$k"; }
@@ -242,11 +247,15 @@ if [ "$got" = '1 1' ]; then echo "ok   a worktree workspace lists no worktrees";
 # the turning mark: each working card's request goes out with the next frame in place of @F@; a newer spin, or the end
 # of the server's socket, stops it
 python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$T/s.sock"
-stub nc 'cat >> "$T/spun"'; printf '%s\n' '{"t":"@F@ a"}' '{"t":"⠀⠀@F@ b"}' > "$S/spin"
-HERDR_SOCKET_PATH="$T/s.sock" sh "$here/card.sh" spin & sleep 1; echo 0 > "$S/spin.pid"; wait
-got=$(head -4 "$T/spun" | paste -sd'|' -)
-rm "$T/s.sock" "$T/spun"; echo $$ > "$S/spin.pid"; HERDR_SOCKET_PATH="$T/s.sock" sh "$here/card.sh" spin; got="$got $([ -e "$T/spun" ] && echo sent || echo stopped)"
-if [ "$got" = '{"t":"⠋ a"}|{"t":"⠀⠀⠋ b"}|{"t":"⠙ a"}|{"t":"⠀⠀⠙ b"} stopped' ]; then echo "ok   $got"; else echo "FAIL spin: $got"; fail=1; fi
+# in a home of its own, and counting only its own requests: a cards run of an earlier test, a second late, would
+# rewrite the requests and send its view through the same stand-in
+SH="$T/spinhome"; SS="$SH/.local/state/herdr-card"; mkdir -p "$SS"
+stub nc 'cat >> "$T/spun"'; printf '%s\n' '{"t":"@F@ a"}' '{"t":"⠀⠀@F@ b"}' > "$SS/spin"
+HOME="$SH" HERDR_SOCKET_PATH="$T/s.sock" sh "$here/card.sh" spin &
+i=0; until [ "$(grep -c '^{"t"' "$T/spun" 2>/dev/null)" -ge 4 ] || [ $i -ge 50 ]; do /bin/sleep .1; i=$((i + 1)); done; echo 0 > "$SS/spin.pid"; wait
+got=$(grep '^{"t"' "$T/spun" | head -4 | paste -sd'|' -)
+rm "$T/s.sock" "$T/spun"; HOME="$SH" HERDR_SOCKET_PATH="$T/s.sock" sh "$here/card.sh" spin; got="$got $(grep -c '^{"t"' "$T/spun" 2>/dev/null || echo 0)"
+if [ "$got" = '{"t":"⠋ a"}|{"t":"⠀⠀⠋ b"}|{"t":"⠙ a"}|{"t":"⠀⠀⠙ b"} 0' ]; then echo "ok   $got"; else echo "FAIL spin: $got"; fail=1; fi
 
 # alerts for a computer attached over ssh: one line per stop or wait after working, a second later, unless the agent is
 # at work again or its pane is in focus; what it asks follows the words

@@ -50,7 +50,14 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
     # a card at rest is its title and its last line; the rest waits until the agent works again
     | (.agent_status == "working" or .agent_status == "blocked") as $open
     | (if $head then "" else $blank * 2 end) as $indent
-    | (.terminal_title_stripped // .agent) as $title
+    # the key that goes to the card, and the workspace when its group is not one; past the ninth, its tab
+    | (if $pos[.pane_id] <= 9 then "⇧\($pos[.pane_id])" + (if .pin != "2" then " " + ($space | fit(10)) else "" end)
+        else (if .pin != "2" then $space | fit(10) elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)"
+        else $tab.label | fit(10) end) end) as $where
+    # a card at rest is one row, its title and where it is, unless its context is at 75%+: that needs its last row
+    | ((.agent_status != "working" and .agent_status != "blocked")
+        and ($a.tokens.card_ctx_hi // "") + ($a.tokens.card_ctx_crit // "") == "") as $folded
+    | ((.terminal_title_stripped // .agent) | if $folded then fit(29 - 3 - ($where | cols)) else . end) as $title
     # what the agent asks, in up to four rows. The file keeps the last question of the pane, which may be long answered
     | (if .pin == "0" and .agent == "claude" then $fact.ask // "" else "" end) as $ask
     | ($ask | if . == "" then [] else rows(4) | map(line) end) as $lines
@@ -79,9 +86,13 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
         # card.sh sends this row while the agent works; a card that folds drops it at once
         card_activity: (if $open then $a.tokens.card_activity // "" else "" end),
         card_pos: ($pos[.pane_id] | if . < 10 then "0" else "" end + tostring),
-        # the key that goes to it, and the workspace when the group is not one; past the ninth, its tab
-        card_last: ("└ " + if $pos[.pane_id] <= 9 then "⇧\($pos[.pane_id])" + (if .pin != "2" then " " + ($space | fit(10)) else "" end) else (if .pin != "2" then $space | fit(10)
-          elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end) end)
+        card_tag: (if $folded then $where else "" end),
+        card_last: (if $folded then "" else "└ " + $where end),
+        # herdr-agent-inbox's time in state, on the last row
+        card_since: (if $folded then "" else $a.tokens.since // "" end),
+        # card.sh sends the context; it goes with the last row
+        card_ctx_n: (if $folded then "" else $a.tokens.card_ctx_n // "" end),
+        card_ctx_mid: (if $folded then "" else $a.tokens.card_ctx_mid // "" end)
       }
     # as herdr stores it, or it would count as changed on every run
     | map_values(.[0:80] | rtrimstr(" "))
