@@ -37,8 +37,12 @@ A finished agent nobody has looked at yet comes next, under `── finished ─
 (`prefix+m`); so does one you marked unread (`prefix+shift+m`), with a blue `●`. Then come the working agents by workspace, and last, under `── at rest ──`, every idle or settled agent,
 with its workspace on its last row. When the cards do not fit, the ones cut off are those that need nothing.
 herdr-agent-inbox sorts by urgency across workspaces, so `card.sh cards` sets a view with this order on every
-refresh. Its label, at the right of the `agents` head, counts all agents in the marks of the cards (`×2 ✓1 ◐4 ○2`):
-a total larger than the cards in sight means some are further down.
+refresh. Its label, at the right of the `agents` head, counts the agents of each group (`×2 ✓1 ●4 ○2`: needs you,
+finished, working, at rest): a total larger than the cards in sight means some are further down.
+
+The marks are those of GitHub's checks, which most people read at a glance: a red `×` waits for you, a green `✓`
+has finished, a yellow `●` is at work (on its own card the mark turns: `⠋`), a grey `○` is at rest. A blue `●` on a
+card is an agent marked unread.
 
 A tab that has only its number gets the session title after it, `3 매뉴얼 작성`, because herdr's alerts and tab bar
 know an agent by its tab. A name typed by hand stays. On a phone-sized terminal herdr draws its own list instead
@@ -81,17 +85,17 @@ Delete `~/.config/herdr/phone` to stop.
 
 ### Spaces panel
 
-The panel shows each workspace with the agents per state, in the marks of the cards (`×1 ✓1 ◐2 ○2`; `●` and `⚑`
-are agents marked unread or settled by hand), and its branch on one row. Under it come the linked worktrees of its
+The panel shows each workspace with its agents that wait for you (red `×1`), have finished (green `✓1`) or are at
+work (yellow `●2`), each count in its own colour, and its branch, on one row; agents at rest are not counted there. Under it come the linked worktrees of its
 repo that are in use, by name. The others are counted, or named when only one is left. A worktree open as a
 workspace of its own shows under its repo's workspace instead:
 
 ```
-◐ EDR · ◐2 ○1 · main ↑22 ↓587      its branch: 22 commits to push, and 587 on GitHub's main that this folder lacks
+EDR · ×1 · ●2 · main ↑22 ↓587      its branch: 22 commits to push, and 587 on GitHub's main that this folder lacks
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
   +8 more · ✓2                     the other worktrees; 2 are merged, their commits in the main checkout's HEAD or
                                    origin/HEAD. A lone one shows by name: ✓ merged, ○ not merged or no commit yet
-◐ TLR · ◐3 · main
+TLR · ●3 · main
 ```
 
 The `↑` and `↓` counts are herdr's own and are as of the last `git fetch`. A checkout nobody pulls, because the work
@@ -150,6 +154,8 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
 |---|---|
 | `prefix+shift+1..9` | go to the n-th card; the first is the one that waits for you, when any does |
 | `prefix+g` | go to any agent |
+| `prefix+.`, `prefix+,` | go to the next or the previous card, past the ninth too |
+| `prefix+o` | go to the agent of the alert on screen |
 | `prefix+t` | todo list of the focused agent, opened under it; any key closes it. Done steps fold into one line when the list is longer than the pane. A session that never made a todo list has none |
 | `prefix+m`, `prefix+shift+m` | settle the agent, mark it unread |
 | `prefix+i` | inbox popup |

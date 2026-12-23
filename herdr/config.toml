@@ -90,6 +90,9 @@ codex = [
 [keys]
 # the n-th card from the top; the first is the one that waits for you, when any does
 focus_agent = "prefix+shift+1..9"
+# the next and the previous card, past the ninth too; punctuation works in Hangul mode over ssh, letters do not
+next_agent = "prefix+period"
+previous_agent = "prefix+comma"
 
 [[keys.command]]
 key = "prefix+shift+r"
@@ -137,9 +140,11 @@ description = "open agent inbox popup"
 
 [ui.sidebar.spaces]
 rows = [
-  # the branch and herdr's own ahead and behind counts on the name's row, in one quiet colour: a checkout that stays
-  # behind is harmless. A long row loses its end, the ↓ count, first
-  ["state_icon", "workspace", "$card_count", "branch", { token = "git_status", fg = "#5d5445" }],
+  # herdr-card: the agents that wait for you (red ×), finished ones (green ✓) and those at work (yellow ●), in the
+  # marks of GitHub's checks; then the branch and herdr's own ahead and behind counts in one quiet colour, as a
+  # checkout that stays behind is harmless. A long row loses its end, the ↓ count, first
+  ["workspace", { token = "$card_wait", fg = "#a8233f", bold = true }, { token = "$card_done", fg = "#3f5c20", bold = true },
+    { token = "$card_work", fg = "#7a5a00", bold = true }, "branch", { token = "git_status", fg = "#5d5445" }],
   # herdr-card: linked worktrees in use (●), then the others counted, or one by name (✓ merged, ○ not)
   [{ token = "$card_wt_1", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_2", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],

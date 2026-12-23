@@ -34,7 +34,7 @@ draw() {
     done
   done | sed "s/$(printf '\356\206\240')/C/"
 }
-want='view ×1 ✓1 ◐1 ○2 ⚑1
+want='view ×1 ✓1 ●1 ○3
 p2
   ── at rest ─────────────────────
   ○ 장바구니 속도 개선
@@ -66,8 +66,8 @@ tab t3 3⠀문서
 tab t4 1⠀RSS 피드
 tab t6 2⠀사진 정리
 tab t7 3
-workspace w1 card_count=✓1 ◐1 ○1
-workspace w2 card_count=×1 ○1 ⚑1'
+workspace w1 card_done=✓1 card_work=●1
+workspace w2 card_wait=×1'
 got=$(draw "$input")
 if [ "$got" = "$want" ]; then echo "ok   cards"; else echo "FAIL cards"; printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"; fail=1; fi
 
@@ -81,8 +81,10 @@ if [ -z "$wide" ]; then echo "ok   no row is too wide"; else echo "FAIL too wide
 long=$(printf '%s' "$input" | jq '.facts.p4.ask = "$ abcdefghijklmnopqrstuvwxyz next words" | .snapshot.agents[0].terminal_title_stripped = "long title " * 10')
 same=$(printf '%s' "$long" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjson in "$long" '
   def stored: .[0:80] | gsub("^ +| +$"; ""); # what herdr keeps of a value
-  reduce (inputs | split("\t")) as $l ($in; if $l[0] == "tab" then (.snapshot.tabs[] | select(.tab_id == $l[1]).label) = $l[2] elif $l[0] == "workspace" then (.snapshot.workspaces[] | select(.workspace_id == $l[1]).tokens) = {card_count: $l[2][11:]} else reduce $l[2:][] as $t (.; ($t | index("=")) as $i
-    | (.snapshot.agents[] | select(.pane_id == $l[1])) |= if $t[:$i] == "display_agent" then .display_agent = ($t[$i + 1:] | stored) else .tokens[$t[:$i]] = ($t[$i + 1:] | stored) end) end)')
+  reduce (inputs | split("\t")) as $l ($in; if $l[0] == "tab" then (.snapshot.tabs[] | select(.tab_id == $l[1]).label) = $l[2] elif $l[0] == "workspace" then reduce $l[2:][] as $t (.; ($t | index("=")) as $i
+    | (.snapshot.workspaces[] | select(.workspace_id == $l[1])).tokens[$t[:$i]] = ($t[$i + 1:] | stored))
+    elif $l[0] == "pane" then reduce $l[2:][] as $t (.; ($t | index("=")) as $i
+    | (.snapshot.agents[] | select(.pane_id == $l[1])) |= if $t[:$i] == "display_agent" then .display_agent = ($t[$i + 1:] | stored) else .tokens[$t[:$i]] = ($t[$i + 1:] | stored) end) else . end)')
 got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq" | grep -v '^view\|^spin')
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 
@@ -95,7 +97,7 @@ if [ "$got" = "$want" ]; then echo "ok   the names in the phone list"; else echo
 # when the agent stops, its open rows are cleared and it goes to the cards at rest, with its workspace
 got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | grep -E '^(pane	p1|workspace)' | tr '\t' '|')
 want='pane|p1|card_pin=3|card_group=── at rest ─────────────────────|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=|card_last=└ 쇼핑몰 앱
-workspace|w1|card_count=✓1 ○2'
+workspace|w1|card_work='
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 
 # a card that folds drops the activity row card.sh sent while it worked
@@ -112,7 +114,7 @@ if [ "$got" = 'card_pin=1|card_head=1|card_title=⠀⠀● 장바구니 속도 �
 
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
-want='view ×1 ✓1 ◐1 ○2 ⚑1|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
+want='view ×1 ✓1 ●1 ○3|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
 if [ "$got" = "$want" ]; then echo "ok   an agent without a tab"; else echo "FAIL no tab: $got"; fail=1; fi
 
 # a question takes up to four rows, the later ones two columns in, and breaks at a space where it can, else after a /

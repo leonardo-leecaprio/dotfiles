@@ -5,15 +5,19 @@
 #        spin TAB <pane id> TAB <request>                    per working card, every run: the request that sets its
 #                                                            title, with @F@ where card.sh spin puts the turning mark
 #        pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
-#        workspace TAB <workspace id> TAB card_count=<agents per state>
+#        workspace TAB <workspace id> TAB card_wait=×1 TAB card_done=✓1 TAB card_work=●2   only what has to change
 #        tab TAB <tab id> TAB <name>
 include "card-text";
 
-{working: "◐", blocked: "×", done: "✓"} as $icon
-# the agents per state in the marks of the cards, the most urgent first; ● and ⚑ are an idle agent marked unread or
-# settled by hand
-| def marks: (map($icon[.agent_status] // .tokens.flag // "○") | group_by(.) | map({(.[0]): length}) | add // {}) as $n
-    | [("×", "✓", "●", "◐", "○", "⚑") | select($n[.]) | . + ($n[.] | tostring)] | join(" ");
+# the marks of GitHub's checks, which most people read at a glance: × waits for you (red), ✓ finished (green),
+# ● at work (yellow), ○ at rest (grey). A working card turns its own mark (card.sh spin)
+{blocked: "×", done: "✓"} as $icon
+# the mark an agent counts under: that of its group in the Agents panel, so an agent marked unread counts as finished
+# and one settled by hand as at rest
+| def mark: if .agent_status == "blocked" then "×" elif .agent_status == "working" then "●"
+    elif .agent_status == "done" and .tokens.flag != "⚑" or .tokens.flag == "●" then "✓" else "○" end;
+def counts: (map(mark) | group_by(.) | map({(.[0]): ((.[0]) + (length | tostring))}) | add // {});
+def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(" ");
 # U+2800 looks like a space, and herdr does not trim it. In a tab name it also marks the names given here: one the
 # user typed has none and stays.
 "⠀" as $blank
@@ -88,7 +92,10 @@ include "card-text";
     | select(. != $tab.label)
     | ["tab", $tab.tab_id, .]),
   ($in.snapshot.workspaces[] | . as $w
-    | [$in.snapshot.agents[] | select(.workspace_id == $w.workspace_id)] | marks
-    | select(. != ($w.tokens.card_count // ""))
-    | ["workspace", $w.workspace_id, "card_count=" + .])
+    # each in its own colour, so a token each; those at rest are left out, as they need nothing
+    | [$in.snapshot.agents[] | select(.workspace_id == $w.workspace_id)] | counts as $n
+    | {card_wait: ($n["×"] // ""), card_done: ($n["✓"] // ""), card_work: ($n["●"] // "")}
+    | with_entries(select(.value != ($w.tokens[.key] // "")))
+    | select(length > 0)
+    | ["workspace", $w.workspace_id, (to_entries[] | .key + "=" + .value)])
 | map(gsub("[\t\r\n]"; " ")) | join("\t")
