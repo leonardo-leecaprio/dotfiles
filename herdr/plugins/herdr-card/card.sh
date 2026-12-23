@@ -180,9 +180,13 @@ push() {
   curl -fsS -m 10 --retry 5 --retry-all-errors --retry-max-time 300 --data-urlencode "ciphertext=$text" --data-urlencode "iv=$iv" "$url" >/dev/null
 }
 
-# last_input -> when a key was last pressed in any terminal attached to herdr, over SSH too; 0 with none
+# last_input -> when a key was last pressed in any terminal attached to herdr, over SSH too; 0 with none.
+# Attaching touches the terminal by itself, also when ssh reconnects with nobody there, so a client's first
+# 5 seconds do not count.
 last_input() {
-  for t in $(ps -axo tty=,command= | awk '$1 != "??" && $2 ~ /(^|\/)herdr$/ { print $1 }'); do stat -f %a "/dev/$t"; done 2>/dev/null |
+  now=$(date +%s)
+  ps -axo tty=,etime=,command= | awk '$1 != "??" && $3 ~ /(^|\/)herdr$/ { n = split($2, t, /[-:]/); print $1, t[n] + 60 * t[n-1] + 3600 * t[n-2] + 86400 * t[n-3] }' |
+    while read -r t up; do a=$(stat -f %a "/dev/$t" 2>/dev/null) && [ "$a" -gt $((now - up + 5)) ] && echo "$a"; done |
     sort -n | awk '{ n = $1 } END { print n + 0 }'
 }
 

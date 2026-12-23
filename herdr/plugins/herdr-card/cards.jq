@@ -42,8 +42,8 @@ include "text";
           else "" end),
         card_todo: (if $open and ($fact.plan // "") != "" then $fact.plan | line else "" end),
         card_quota: (if .pane_id == $top and ($in.quota // "") != "" then $in.quota | line else "" end),
-        card_last: ("└ " + (if .pin == "0" then ($space | fit(8)) + " · " else "" end)
-          + (if $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))
+        card_last: ("└ " + (if .pin == "0" then $space | fit(10)
+          elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))
       }
     | with_entries(select(.value != ((if .key == "display_agent" then $a.display_agent else $a.tokens[.key] end) // "")))
     | select(length > 0)

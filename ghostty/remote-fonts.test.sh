@@ -11,3 +11,12 @@ sh "$here/remote-fonts.sh" mini >/dev/null; remote Light; sh "$here/remote-fonts
 want='font-size = 15;theme = Mine;font-codepoint-map = U+AC00=B;theme = Light'
 got=$(grep -v '^#' "$T/config" | paste -sd';' -)
 if [ "$got" = "$want" ] && cmp -s "$T/config.bak" "$T/before"; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; exit 1; fi
+
+# mini: attaches again after a lost link (255), stops when herdr was left on purpose
+printf 'export A=1' > "$T/.zshrc"; sh "$here/remote-fonts.sh" me@mini >/dev/null; sh "$here/remote-fonts.sh" me@mini >/dev/null
+printf '#!/bin/sh\necho "$*" >> "%s/calls"\n[ $(wc -l < "%s/calls") -ge 3 ] || exit 255\n' "$T" "$T" > "$T/bin/ssh"; printf '#!/bin/sh\n' > "$T/bin/sleep"; chmod +x "$T/bin/sleep"
+zsh -c '. "$HOME/.zshrc"; mini; echo "$A"' > "$T/out" 2>&1
+got="$(sort -u "$T/calls") x$(grep -c . "$T/calls") $(tail -1 "$T/out") $(grep -c 'mini()' "$T/.zshrc")"
+want='-t -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes me@mini zsh -lc herdr x3 1 1'
+if [ "$got" = "$want" ]; then echo "ok   mini"; else echo "FAIL want: $want"; echo "      got: $got"; exit 1; fi
+sh "$here/remote-fonts.sh" 'a;b' >/dev/null 2>&1 && { echo "FAIL took a strange host"; exit 1; }; exit 0
