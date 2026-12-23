@@ -12,9 +12,12 @@ scp -q "$1:Library/Fonts/HerdrAgent*.ttf" "$1:Library/Fonts/D2Coding-Ver*.ttc" "
   { echo "could not copy the fonts from $1, the config is unchanged"; exit 1; }
 # block <file> <text>: put <text> at the end, in place of what an earlier run added; the last line may lack its newline
 block() {
-  touch "$1"; [ -e "$1.bak" ] || cp "$1" "$1.bak"
-  kept=$(sed '/^# BEGIN from the herdr Mac/,/^# END from the herdr Mac/d' "$1")
-  printf '%s\n# BEGIN from the herdr Mac\n%s\n# END from the herdr Mac\n' "$kept" "$2" > "$1"
+  touch "$1" && { [ -e "$1.before-herdr" ] || cp "$1" "$1.before-herdr"; } &&
+    # sed stops at a byte that is no UTF-8, and an earlier block without its end would take the rest of the file along
+    [ "$(LC_ALL=C grep -c '^# BEGIN from the herdr Mac' "$1")" = "$(LC_ALL=C grep -c '^# END from the herdr Mac' "$1")" ] &&
+    kept=$(LC_ALL=C sed '/^# BEGIN from the herdr Mac/,/^# END from the herdr Mac/d' "$1") &&
+    printf '%s\n# BEGIN from the herdr Mac\n%s\n# END from the herdr Mac\n' "$kept" "$2" > "$1.new" &&
+    cat "$1.new" > "$1" && rm "$1.new" || { echo "could not change $1, it is as it was"; exit 1; }
 }
 block "$c" "$look"
 # ssh alone notices a lost link only after hours. It then cannot tell the terminal to leave the full screen,

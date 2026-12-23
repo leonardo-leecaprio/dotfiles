@@ -28,8 +28,8 @@ stub herdr 'case "$1 $2" in
 *) echo "$*" >> "$T/log" ;;
 esac'
 fail=0
-# running: the statusline's background part is still at work, and would make the next one skip its own
-running() { kill -0 "$(cat "$T/.local/state/herdr-card/busy-p1")" 2>/dev/null; }
+# running: the statusline's background part is still at work
+running() { [ -e "$T/.local/state/herdr-card/busy-p1" ]; }
 # check <iostat's us sy id> <pressure level> <free GB> <non-empty tokens the first workspace must get>
 check() {
   : > "$T/log"
@@ -140,6 +140,10 @@ got=$(perl -MTime::HiRes=time -e 'my $t = time; my $p = open(my $f, "-|") // die
   env HERDR_PANE_ID=p1 sh -c "echo '{\"transcript_path\":\"$T/s.jsonl\"}' | sh '$here/card.sh' claude-statusline")
 settle 'card_title='; got="$got $(grep -c 'card_title=' "$T/log")"
 if [ "$got" = 'in time line 1' ]; then echo "ok   the statusline does not wait for herdr"; else echo "FAIL statusline: $got"; fail=1; fi
+# updates that come while one is still being worked on: the last one counts
+: > "$T/log"; for c in 34 51 62; do hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\",\"context_window\":{\"used_percentage\":$c}}" > /dev/null; done
+settle 'ctx 62%'; got=$(sed 's/ --token /\n/g' "$T/log" | grep -o '^card_ctx_[a-z]*=ctx [0-9]*' | tail -1); [ -e "$T/.local/state/herdr-card/busy-p1" ] && got="$got, busy file left"
+if [ "$got" = 'card_ctx_mid=ctx 62' ]; then echo "ok   the last of three quick updates"; else echo "FAIL last update: $got"; fail=1; fi
 mv "$T/herdr.fast" "$T/herdr"; rm "$T/.local/state/herdr-card/next-statusline"
 
 # the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret
@@ -148,7 +152,7 @@ stub sleep '/bin/sleep .05'
 stub stat 'cat "$HOME/input"'
 stub ps 'echo "ttys001 00:$(( $(cat "$HOME/now") - $(cat "$HOME/attached") )) herdr"'
 stub date 'cat "$HOME/now"'
-stub herdr '[ -e "$HOME/gone" ] && exit 1; echo "{\"result\":{\"agent\":{\"agent_status\":\"$(cat "$HOME/status")\",\"state_change_seq\":$(cat "$HOME/seq"),\"terminal_title_stripped\":\"PII 성능\"}}}"'
+stub herdr '[ -e "$HOME/gone" ] && exit 1; echo "{\"result\":{\"agent\":{\"agent\":\"$(cat "$HOME/agent" 2>/dev/null || echo claude)\",\"agent_status\":\"$(cat "$HOME/status")\",\"state_change_seq\":$(cat "$HOME/seq"),\"terminal_title_stripped\":\"PII 성능\"}}}"'
 stub curl 'for a; do case "$a" in ciphertext=*) c=${a#*=} ;; iv=*) iv=${a#*=} ;; https:*) u=$a ;; esac; done
 hex() { printf %s "$1" | xxd -p -c 64; }
 echo "$u $(echo "$c" | openssl enc -d -aes-256-cbc -K "$(hex '$secret')" -iv "$(hex "$iv")" -base64 -A | jq -r "[.title, .body] | join(\"|\")")" >> "$HOME/sent"'
@@ -156,7 +160,8 @@ url=https://bark.example/KEY
 # phone <name> <want> <step> ... : each case in its own home and on its own clock, all at once. A step is a
 # state herdr reports, "input"/"attached"/"now" and seconds from the start (last key press an hour ago), "unpaired",
 # or "moved" for a change of state meanwhile, "resumed" for one that herdr has made but not reported yet, "gone"
-# for an agent whose process has ended, "asks" for a command it wants to run.
+# for an agent whose process has ended, "asks" for a command it wants to run, "codex" for
+# another agent.
 phone() {
   (
     name=$1 want=$2 HOME="$T/phone-$1"; export HOME; shift 2
@@ -164,9 +169,10 @@ phone() {
     printf '%s\n%s\n' "$url" "$secret" > "$HOME/.config/herdr/phone"
     for e; do case "$e" in unpaired) rm "$HOME/.config/herdr/phone" ;; moved) echo 8 > "$HOME/seq" ;;
       resumed) echo working > "$HOME/status" ;; settled) echo done > "$HOME/status" ;; gone) : > "$HOME/gone" ;;
-      asks) echo '{"pane":"p1","ask":"$ git push --force"}' > "$HOME/.local/state/herdr-card/ask-p1" ;;
+      asks) mkdir -p "$HOME/.local/state/herdr-card"; echo '{"pane":"p1","ask":"$ git push --force"}' > "$HOME/.local/state/herdr-card/ask-p1" ;;
       input* | attached* | now*) echo $((100000 + ${e##*[a-z]})) > "$HOME/${e%[-+]*}" ;;
-      *) HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$e\"}}" sh "$here/card.sh" phone ;; esac; done
+      codex) echo codex > "$HOME/agent" ;;
+      *) [ "$e" != blocked ] || echo blocked > "$HOME/status"; HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$e\"}}" sh "$here/card.sh" phone ;; esac; done
     # an expected alert may take a while on a busy Mac; then, or when none is expected, time for a wrong one
     i=0; while [ -n "$want" ] && [ ! -s "$HOME/sent" ] && [ $i -lt 100 ]; do /bin/sleep .1; i=$((i + 1)); done; /bin/sleep 2
     got=$(paste -sd';' - < "$HOME/sent")
@@ -176,6 +182,7 @@ phone() {
 phone 'not set up' '' unpaired working done
 phone 'away' "$url PII 성능|끝났습니다" working done done idle
 phone 'away, asked' "$url PII 성능|답을 기다립니다" working blocked
+phone 'away, Codex asks after a Claude session' "$url PII 성능|답을 기다립니다" asks codex working blocked
 phone 'away, asked for a command' "$url PII 성능|답을 기다립니다;$ git push --force" working asks blocked
 phone 'left right after it stopped' "$url PII 성능|끝났습니다" input-5 working done input+30 now+300
 phone 'stayed after it stopped' '' input-5 working done input+90 now+300
@@ -188,5 +195,5 @@ phone 'opened, never worked' '' idle
 phone 'working again before the stop was handled' '' working resumed done
 phone 'working again before the stop was handled, then done' "$url PII 성능|끝났습니다" working resumed done settled done
 phone 'process gone' '' working gone done
-wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 14 ] || fail=1
+wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 15 ] || fail=1
 exit $fail

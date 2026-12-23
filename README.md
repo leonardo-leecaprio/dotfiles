@@ -16,15 +16,15 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
 ```
 ━━ EDR ━━━━━━━━━━━━━━━━━━━━━━━   workspace, on its most urgent card
   ◐ Ghostty에서 이미지 붙여넣기     state and session title: ◐ working, × blocked (red), ✓ done (green), ○ idle (faint)
-  │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question (only while blocked)
+  │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question, in two rows (only while blocked)
   │ ⌥ feat/windivert-sni          git branch of the directory it works in
   │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
   │ ◷ Run the tests · 6m          what it has been doing for 1m+: a tool, or `no output 4m`
   │ ↳ #11 WinDivert SNI … · 12m +1    running subagents: the first one's description, how long it has run, +N more
   │ $ npm run build · 2m          background shell
-  └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (yellow 50%+, orange 75%+, red 90%+)
-  ○ 매뉴얼 작성                    an idle card folds to its title and last line
+  └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (gold 50%+, orange 75%+, red 90%+)
+  ○ 매뉴얼 작성                    a card at rest, done or idle, folds to its title and last line
   └ tab 4 · 2h · ctx 58% ▰▰▰▱▱
 ```
 
@@ -57,19 +57,20 @@ The activity row never calls a session stalled, since a long build or test is no
 runs (its subagents' tools are left out), or, with no tool running, how long the transcript has
 been silent for 3m+, which can be long thinking or a hung API call.
 
-The Spaces panel shows this Mac's load on top, then state counts per workspace (`!1 ▸1 ○2 ⚑1`), its
+The Spaces panel shows this Mac's load on top, then the agents per state of each workspace, with the marks of the
+cards (`×1 ✓1 ◐2 ○2`), its
 branch and every linked worktree of its repo:
 
 ```
 cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
   quota 7d 38% ↻4d11h              the account's Claude quota used, and when it resets; red with a `!` from 90%
-  ● EDR · ▸2 ○1
+  ◐ EDR · ◐2 ○1
   main · 587 behind origin         GitHub's main has 587 commits this folder lacks; `22 to push` is the reverse
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
   ○ feat/block-notification-hel…   not merged yet, or no commit of its own yet
   ✓ feat/signed-policy             its commits are in the main checkout's HEAD or origin/HEAD
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄       the next workspace
-  ● TLR · ▸3
+  ◐ TLR · ◐3
 ```
 
 CPU turns yellow at 90%. Memory turns yellow or red when macOS reports memory pressure, whatever the
@@ -85,7 +86,7 @@ Five plugins, no changes to herdr itself:
 
 | Plugin | Gives |
 |---|---|
-| [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, workspace counts, inbox popup |
+| [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font, Codex context |
 | [herdr-spinner](https://github.com/hasuwini77/herdr-spinner) | the turning mark on a working card |
 | [Heeler](https://github.com/ZingerLittleBee/Heeler) | read and answer the agents from the iPhone |
@@ -145,6 +146,7 @@ Do these steps first:
 - Install Claude Code and Codex, and start each once, so that `~/.claude` and `~/.codex` exist. `herdr integration install` stops when the folder is missing.
 - Install Rust with [rustup](https://rustup.rs). herdr-agent-usage builds with Rust 1.95, and Homebrew's `rust` 1.86 fails to build it.
 - Open Ghostty once, so that it creates its config folder.
+- Install the terminal font: `brew install --cask font-d2coding`. `ghostty/remote-fonts.sh` copies it from here.
 
 Run the commands in a herdr pane. The `configure` action needs a running herdr server.
 

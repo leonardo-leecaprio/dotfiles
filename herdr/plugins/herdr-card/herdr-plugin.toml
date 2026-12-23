@@ -24,24 +24,16 @@ command = ["sh", "card.sh", "worktrees"]
 [[startup]]
 command = ["sh", "card.sh", "cards"]
 
+# keep the cards in step with the agents' states, and alert the iPhone when an agent stops while nobody is at a
+# terminal (off until card.sh phone-setup)
 [[events]]
 on = "pane.agent_status_changed"
-command = ["sh", "card.sh", "worktrees", "--throttle"]
-
-# keep titles, folding and each group's header in step with the agents' states
-[[events]]
-on = "pane.agent_status_changed"
-command = ["sh", "card.sh", "cards"]
+command = ["sh", "card.sh", "changed"]
 
 # herdr reports no change of state when somebody opens a finished agent
 [[events]]
 on = "pane.focused"
 command = ["sh", "card.sh", "cards"]
-
-# an iPhone alert when an agent stops while nobody is at a terminal; off until card.sh phone-setup
-[[events]]
-on = "pane.agent_status_changed"
-command = ["sh", "card.sh", "phone"]
 
 # prefix+t (card.sh todo-open): the focused agent's todo list, split under it
 [[panes]]

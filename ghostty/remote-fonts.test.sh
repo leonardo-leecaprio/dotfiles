@@ -10,7 +10,7 @@ remote Dark; sh "$here/remote-fonts.sh" down >/dev/null; cmp -s "$T/config" "$T/
 sh "$here/remote-fonts.sh" mini >/dev/null; remote Light; sh "$here/remote-fonts.sh" mini >/dev/null; sh "$here/remote-fonts.sh" mini >/dev/null
 want='font-size = 15;theme = Mine;font-codepoint-map = U+AC00=B;theme = Light'
 got=$(grep -v '^#' "$T/config" | paste -sd';' -)
-if [ "$got" = "$want" ] && cmp -s "$T/config.bak" "$T/before"; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; exit 1; fi
+if [ "$got" = "$want" ] && cmp -s "$T/config.before-herdr" "$T/before"; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; exit 1; fi
 
 # mini: attaches again after a lost link (255), stops when herdr was left on purpose
 printf 'export A=1' > "$T/.zshrc"; sh "$here/remote-fonts.sh" me@mini >/dev/null; sh "$here/remote-fonts.sh" me@mini >/dev/null
@@ -19,4 +19,9 @@ zsh -c '. "$HOME/.zshrc"; mini; echo "$A"' > "$T/out" 2>&1
 got="$(sort -u "$T/calls") x$(grep -c . "$T/calls") $(tail -1 "$T/out") $(grep -c 'mini()' "$T/.zshrc")"
 want='-t -o ServerAliveInterval=5 -o ServerAliveCountMax=3 -o ConnectTimeout=10 -o Compression=yes me@mini zsh -lc herdr x3 1 1'
 if [ "$got" = "$want" ]; then echo "ok   mini"; else echo "FAIL want: $want"; echo "      got: $got"; exit 1; fi
+# a file that is not UTF-8 keeps every line, and one with half a block is left alone
+printf 'export A=1\n# caf\351\nexport B=2\n' > "$T/.zshrc"; printf '#!/bin/sh\nsh -c "$2"\n' > "$T/bin/ssh"
+LC_ALL=en_US.UTF-8 sh "$here/remote-fonts.sh" me@mini >/dev/null 2>&1; got=$(LC_ALL=C grep -c '^export' "$T/.zshrc")
+printf '# BEGIN from the herdr Mac\nexport A=1\n' > "$T/.zshrc"; sh "$here/remote-fonts.sh" me@mini >/dev/null 2>&1 && got="$got, took half a block"
+got="$got $(grep -c '^export' "$T/.zshrc")"; if [ "$got" = '2 1' ]; then echo "ok   strange files"; else echo "FAIL strange files: $got"; exit 1; fi
 sh "$here/remote-fonts.sh" 'a;b' >/dev/null 2>&1 && { echo "FAIL took a strange host"; exit 1; }; exit 0

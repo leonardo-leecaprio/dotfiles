@@ -7,7 +7,7 @@ input=$(jq -n '
      p1: {branch: "feat/payment-retry", model: "Opus 5.6", effort: "high", plan: "≡ 3/5 재시도 간격을 인자로 바꾸고 테스트 추가"},
      p2: {branch: "main", model: "Opus 5.6", effort: "xhigh"},
      p3: {branch: "docs/a-branch-name-that-does-not-fit", model: "Sonnet 5.6", effort: "medium", ask: "$ answered long ago"},
-     p4: {ask: "$ git push --force origin fix/rss-date"},
+     p4: {ask: "$ git push origin fix/rss-date --force-with-lease && echo done now", branch: "fix/rss-date", model: "Opus 5.6", effort: "high"},
      gone: {branch: "x"}},
    snapshot: {
      workspaces: [{workspace_id: "w1", label: "쇼핑몰 앱"}, {workspace_id: "w2", label: "블로그"}],
@@ -24,9 +24,9 @@ input=$(jq -n '
 # the brand icon
 draw() {
   printf '%s' "$1" | jq -L "$here" -rf "$here/cards.jq" | while IFS= read -r l; do
-    case "$l" in tab*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
+    case "$l" in tab* | workspace*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
     printf '%s\n' "$l" | cut -f2
-    for k in card_group card_title card_cmd card_where card_model card_todo card_last; do
+    for k in card_group card_title card_cmd card_cmd2 card_where card_model card_todo card_last; do
       printf '%s\n' "$l" | tr '\t' '\n' | sed -n "s/^$k=\(..*\)/  \1/p"
     done
   done | sed "s/$(printf '\356\206\240')/C/"
@@ -43,13 +43,13 @@ p1
   └ tab 1
 p3
   ⠀⠀✓ 문서
-  │ ⌥ docs/a-branch-name-that-do…
-  │ C  Sonnet 5.6 · medium
   └ tab 3
 p4
   ━━ needs you ━━━━━━━━━━━━━━━━━━━
   × RSS 피드
-  │ $ git push --force origin fi…
+  │ $ git push origin
+  │ fix/rss-date --force-with-le…
+  │ ⌥ fix/rss-date
   └ 블로그
 p6
   ━━ 블로그 ━━━━━━━━━━━━━━━━━━━━━━
@@ -58,28 +58,33 @@ p6
 tab t1 1⠀결제 재시도 테…
 tab t3 3⠀문서
 tab t4 1⠀RSS 피드
-tab t6 2⠀사진 정리'
+tab t6 2⠀사진 정리
+workspace w1 card_count=✓1 ◐1 ○1
+workspace w2 card_count=×1 ○2'
 got=$(draw "$input")
 if [ "$got" = "$want" ]; then echo "ok   cards"; else echo "FAIL cards"; printf 'want:\n%s\ngot:\n%s\n' "$want" "$got"; fail=1; fi
 
 # every row fits beside a scrollbar: 31 columns under the title
-wide=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep -E '^card_(where|model|todo|cmd|last|group)=' | sed 's/^[a-z_]*=//' |
+wide=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep -E '^card_(where|model|todo|cmd2?|last|group)=' | sed 's/^[a-z0-9_]*=//' |
   jq -L "$here" -Rr 'include "text"; select(cols > (if startswith("━") then 32 else 31 end))')
 if [ -z "$wide" ]; then echo "ok   no row is too wide"; else echo "FAIL too wide: $wide"; fail=1; fi
 
 # a card that already shows all of this is left alone, so a run without news calls herdr for nothing
 same=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjson in "$input" '
-  reduce (inputs | split("\t")) as $l ($in; if $l[0] == "tab" then (.snapshot.tabs[] | select(.tab_id == $l[1]).label) = $l[2] else reduce $l[2:][] as $t (.; ($t | index("=")) as $i
+  reduce (inputs | split("\t")) as $l ($in; if $l[0] == "tab" then (.snapshot.tabs[] | select(.tab_id == $l[1]).label) = $l[2] elif $l[0] == "workspace" then (.snapshot.workspaces[] | select(.workspace_id == $l[1]).tokens) = {card_count: $l[2][11:]} else reduce $l[2:][] as $t (.; ($t | index("=")) as $i
     | (.snapshot.agents[] | select(.pane_id == $l[1])) |= if $t[:$i] == "display_agent" then .display_agent = $t[$i + 1:] else .tokens[$t[:$i]] = $t[$i + 1:] end) end)')
 got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq")
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 
-# herdr's phone list calls an agent that finished while nobody was attached idle, so its name says it
-got=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | grep '^display_agent=✓')
-if [ "$got" = 'display_agent=✓ 문서' ]; then echo "ok   a finished agent is marked in the phone list"; else echo "FAIL phone list: $got"; fail=1; fi
+# herdr's phone list shows only this name after the tab and the state. It calls an agent that finished while nobody
+# was attached idle, so the name says it; a waiting agent's name is what it asks
+got=$(printf '%s' "$input" | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '\n' | sed -n 's/^display_agent=//p' | paste -sd'|' -)
+want='장바구니 속도 개선|결제 재시도 테스트|✓ 문서|$ git push origin fix/rss-date --force-with-lease && echo done now|사진 정리'
+if [ "$got" = "$want" ]; then echo "ok   the names in the phone list"; else echo "FAIL phone list: $got"; fail=1; fi
 
 # when the agent stops, its open rows are cleared
 got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1").agent_status) = "idle"' | jq -L "$here" -rf "$here/cards.jq" | tr '\t' '|')
-want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo='
+want='pane|p1|card_title=○ 결제 재시도 테스트|card_where=|card_model=|card_todo=
+workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 exit $fail

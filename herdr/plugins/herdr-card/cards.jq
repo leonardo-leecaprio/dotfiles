@@ -1,7 +1,8 @@
-# cards.jq: everything on screen that depends on more than one session: each card's place, state and folding, the
-# names of the tabs. card.sh cards carries out what this prints.
+# cards.jq: everything on screen that depends on more than one session: each card's place, state and folding,
+# the agents per state of a workspace, the names of the tabs. card.sh cards carries out what this prints.
 #   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask}}}
 #   out  pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
+#        workspace TAB <workspace id> TAB card_count=<agents per state>
 #        tab TAB <tab id> TAB <name>
 include "text";
 
@@ -24,21 +25,24 @@ include "text";
     | ($in.facts[.pane_id] // {}) as $fact
     | $tabs[.tab_id] as $tab
     | $spaces[.workspace_id].label as $space
-    # an idle card is its title and its last line; the rest waits until the agent works again
-    | (.agent_status == "working" or .agent_status == "blocked" or .agent_status == "done") as $open
+    # a card at rest is its title and its last line; the rest waits until the agent works again
+    | (.agent_status == "working" or .agent_status == "blocked") as $open
+    # what the agent asks, in two rows. The file keeps the last question of the pane, which may be long answered
+    | (if .pin == "0" and .agent == "claude" then $fact.ask // "" else "" end) as $ask
+    | ($ask | wrap(29)) as $lines
     | {
-        # herdr's phone layout ignores the rows and lists this name. It calls an agent idle that finished while
-        # nobody was attached
-        display_agent: ((if .agent_status == "done" then "✓ " else "" end) + (.terminal_title_stripped // "")),
+        # herdr's phone layout ignores the rows and lists this name after the tab and the state. It calls an agent
+        # idle that finished while nobody was attached
+        display_agent: (if $ask != "" then $ask else (if .agent_status == "done" then "✓ " else "" end) + (.terminal_title_stripped // "") end),
         card_pin: .pin,
         card_head: (if $head then "0" else "1" end),
         card_group: (if $head then "━━ " + (if .pin == "0" then "needs you" else $space | fit(24) end) + " " | . + "━" * ([32 - cols, 1] | max) else "" end),
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
         card_title: ((if $head then "" else $blank * 2 end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),
-        # the last question or command of the pane, which may be long answered
-        card_cmd: (if .pin == "0" and ($fact.ask // "") != "" then $fact.ask | line else "" end),
+        card_cmd: (if $ask != "" then $lines[0] | line else "" end),
+        card_cmd2: (if $lines[1] != "" then $lines[1] | line else "" end),
         card_where: (if $open and ($fact.branch // "") != "" then "⌥ " + $fact.branch | line else "" end),
-        card_model: (if $open and ($fact.model // "") != "" then
+        card_model: (if .agent_status == "working" and ($fact.model // "") != "" then
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line
           else "" end),
         card_todo: (if $open and ($fact.plan // "") != "" then $fact.plan | line else "" end),
@@ -55,5 +59,11 @@ include "text";
     | select($tab.label | test("^[0-9]+($|" + $blank + ")"))
     | "\($tab.place)" + $blank + ((.terminal_title_stripped // .agent) | fit(16))
     | select(. != $tab.label)
-    | ["tab", $tab.tab_id, .])
-| join("\t")
+    | ["tab", $tab.tab_id, .]),
+  # the same marks as on the cards, the most urgent first
+  ($in.snapshot.workspaces[] | . as $w
+    | ([$in.snapshot.agents[] | select(.workspace_id == $w.workspace_id) | $icon[.agent_status] // "○"] | group_by(.) | map({(.[0]): length}) | add // {}) as $n
+    | [("×", "✓", "◐", "○") | select($n[.]) | . + ($n[.] | tostring)] | join(" ")
+    | select(. != ($w.tokens.card_count // ""))
+    | ["workspace", $w.workspace_id, "card_count=" + .])
+| map(gsub("[\t\r\n]"; " ")) | join("\t")

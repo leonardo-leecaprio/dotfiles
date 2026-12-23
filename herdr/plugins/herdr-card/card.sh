@@ -5,7 +5,7 @@
 # Titles, ages, settle and state counts come from herdr-agent-inbox; the icon font and
 # Codex context from herdr-agent-usage.
 #
-#   card.sh claude-statusline        Claude statusLine: report, then run the statusline it replaced
+#   card.sh claude-statusline        Claude statusLine: report (card.sh session), then run the statusline it replaced
 #   card.sh tool | ask | activity    Claude PreToolUse / PermissionRequest / PostToolUse+Stop hooks
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events, usage)
@@ -13,7 +13,8 @@
 #   card.sh usage                    this Mac's CPU, memory and free disk on top of the Spaces panel (config.toml, every 10 s)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh phone-setup <Bark URL>   pair the iPhone: store its key, send a first alert
-#   card.sh phone                    alert the phone when an agent stops while nobody is at a terminal (plugin event)
+#   card.sh changed                  an agent's state changed: phone, cards, worktrees (plugin event)
+#   card.sh phone                    alert the phone when an agent stops while nobody is at a terminal
 #   card.sh configure | uninstall    plugin actions: add or remove the Claude and Codex hooks
 here=$(cd "$(dirname "$0")" && pwd)
 state="$HOME/.local/state/herdr-card"
@@ -87,7 +88,7 @@ subagents() {
   [ "$2" -gt 0 ] || return 0
   more=""; [ "$2" -gt 1 ] && more=" +$(($2 - 1))"
   born=$(stat -f %B "$1" 2>/dev/null) || { echo "│ ↳ bg $2"; return 0; }
-  text '"↳ " + .description | line($tail)' -r --arg tail " · $(dur $(( $(date +%s) - born )))$more" "$1" 2>/dev/null || echo "│ ↳ bg $2"
+  text '"↳ " + (.description | gsub("\\s+"; " ")) | line($tail)' -r --arg tail " · $(dur $(( $(date +%s) - born )))$more" "$1" 2>/dev/null || echo "│ ↳ bg $2"
 }
 
 # doing <transcript> <running subagents> -> "│ ◷ Run the tests · 6m" | "│ no output 4m" | nothing: what the
@@ -181,7 +182,8 @@ plan() {
       (.[] | ({completed: "✔", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
 }
 
-# push <title> <body>: an alert on the iPhone, through the Bark app. Encrypted here with the secret typed
+# push <title> <body> <id>: an alert on the iPhone, through the Bark app; it replaces an earlier one with that id,
+# so one that is sent twice shows once. Encrypted here with the secret typed
 # into the app, so neither Bark's server nor Apple can read it. $phone holds the app's URL and the secret.
 phone="$HOME/.config/herdr/phone"
 push() {
@@ -189,7 +191,7 @@ push() {
   iv=$(openssl rand -hex 8)
   text=$(jq -cn --arg t "$1" --arg b "$2" '{title: $t, body: $b, group: "herdr"}' |
     openssl enc -aes-256-cbc -K "$(printf %s "$secret" | xxd -p -c 64)" -iv "$(printf %s "$iv" | xxd -p -c 64)" -base64 -A) || return 1
-  curl -fsS -m 10 --retry 5 --retry-all-errors --retry-max-time 300 --data-urlencode "ciphertext=$text" --data-urlencode "iv=$iv" "$url" >/dev/null
+  curl -fsS -m 10 --retry 5 --retry-all-errors --retry-max-time 300 --data-urlencode "ciphertext=$text" --data-urlencode "iv=$iv" --data-urlencode "id=$3" "$url" >/dev/null
 }
 
 # last_input -> when a key was last pressed in any terminal attached to herdr, over SSH too; 0 with none.
@@ -226,71 +228,79 @@ case "$1" in
 claude-statusline)
   input=$(cat)
   if [ -n "$HERDR_PANE_ID" ]; then
-    # one run per pane at a time: on a busy Mac they would pile up, and an older one could finish last
-    busy="$state/busy-$HERDR_PANE_ID"
+    # the newest input waits in a file, and one run per pane takes it from there: on a busy Mac runs would pile up,
+    # an older one could finish last, and the last update must not get lost
+    newest="$state/input-$HERDR_PANE_ID"; busy="$state/busy-$HERDR_PANE_ID"
+    printf '%s' "$input" | put "$newest"
     # apart from this process group and its output: herdr-agent-usage waits until the output closes, 2 seconds at
     # most, then kills the group and, if that was late, shows no statusline at all
     set -m
     kill -0 "$(cat "$busy" 2>/dev/null)" 2>/dev/null || {
-    (
-      { read -r model; read -r effort; read -r ctx; read -r transcript; read -r dir; } <<E
-$(printf '%s' "$input" | jq -r '.model.display_name // "", .effort.level // "", (.context_window.used_percentage // 0 | floor), .transcript_path // "", .workspace.current_dir // .cwd // ""')
-E
-      # the quota used in each window the account reports; "!" from 90% turns the row red. A session only
-      # knows the numbers of its own last reply, so keep the newest of all sessions in quota-5h and -7d: the
-      # latest window, and within it the highest use, which only grows until the reset.
-      quota=""
-      for w in five_hour:5h seven_day:7d; do
-        f="$state/quota-${w#*:}"
-        read -r u r 2>/dev/null < "$f" || { u=0; r=0; }
-        new=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*} | select(.used_percentage and .resets_at) | \"\(.used_percentage | floor) \(.resets_at | floor)\"")
-        if [ -n "$new" ]; then
-          later=$(( ${new#* } - r ))
-          if [ $later -gt 3600 ] || { [ $later -ge -3600 ] && [ "${new% *}" -gt "$u" ]; }; then
-            u=${new% *} r=${new#* }; echo "$new" | put "$f"
-          fi
-        fi
-        [ "$r" -gt "$(date +%s)" ] || continue
-        [ "$u" -ge 90 ] && over="!" || over=""
-        quota="${quota:+$quota }$over${w#*:} $u% ↻$(resets_in "$r")"
-      done
-      # two windows only fit without their label and the hours after the days
-      case "$quota" in "") ;; *h\ *d\ *) quota=$(printf '%s' "$quota" | sed 's/\(↻[0-9]*d\)[0-9]*h/\1/') ;; *) quota="quota $quota" ;; esac
-      IFS='
-'
-      # shellcheck disable=SC2046
-      status=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.agent_status')
-      # a tool that died with another session in this pane never reports its end
-      [ "$(cat "$state/transcript-$HERDR_PANE_ID" 2>/dev/null)" = "$transcript" ] || rm -f "$state/run-$HERDR_PANE_ID"
-      scan="$state/scan-$HERDR_PANE_ID"; scan "$transcript" > "$scan"
-      ids=$(running_subagents "$transcript" "$scan")
-      bg=$(printf '%s' "$ids" | grep -c .)
-      sh_list=$(running_shells "$scan")
-      shells=$(printf '%s' "$sh_list" | grep -c .)
-      shrow=$(shell_row "$scan" "$sh_list")
-      sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
-      # the current step of the todo list while steps remain; the transcript path is kept for the todo popup
-      todo=$(plan "$scan" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
-      rm -f "$scan"
-      printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
-      # shown by usage
-      printf '%s' "$quota" | put "$state/quota"
-      # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
-      act=""; [ "$status" = working ] && act=$(doing "$transcript" $((bg + shells)))
-      # where the session and those subagents work now, read by the worktrees command; herdr's cwd for the
-      # pane stays where Claude was started
-      # shellcheck disable=SC2046
-      printf '%s\n' "$dir" $(for id in $ids; do tail -n 20 "${transcript%.jsonl}/subagents/agent-$id.jsonl" 2>/dev/null | grep -o '"cwd":"[^"]*"' | tail -1 | cut -d'"' -f4; done) > "$state/wt-$HERDR_PANE_ID"
-      facts "$(branch "$dir")" "${model% (*}" "$effort" "$todo"
-      publish $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_shell=$shrow"
-      sh "$here/card.sh" cards
-      sh "$here/card.sh" worktrees --throttle
-    ) >/dev/null 2>&1 &
-    echo $! > "$busy"; }
+      (
+        while mv "$newest" "$newest.now"; do sh "$here/card.sh" session < "$newest.now"; sh "$here/card.sh" cards; done
+        rm -f "$busy" "$newest.now"
+        sh "$here/card.sh" worktrees --throttle
+      ) >/dev/null 2>&1 &
+      echo $! > "$busy"
+    }
     set +m
   fi
   next=$(cat "$state/next-statusline" 2>/dev/null)
   [ -n "$next" ] && printf '%s' "$input" | sh -c "$next"
+  ;;
+session)
+  # one statusline input: what only this session knows
+  input=$(cat)
+  { read -r model; read -r effort; read -r ctx; read -r transcript; read -r dir; } <<E
+$(printf '%s' "$input" | jq -r '.model.display_name // "", .effort.level // "", (.context_window.used_percentage // 0 | floor), .transcript_path // "", .workspace.current_dir // .cwd // ""')
+E
+  # the quota used in each window the account reports; "!" from 90% turns the row red. A session only
+  # knows the numbers of its own last reply, so keep the newest of all sessions in quota-5h and -7d: the
+  # latest window, and within it the highest use, which only grows until the reset.
+  quota=""
+  for w in five_hour:5h seven_day:7d; do
+    f="$state/quota-${w#*:}"
+    read -r u r 2>/dev/null < "$f" || { u=0; r=0; }
+    new=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*} | select(.used_percentage and .resets_at) | \"\(.used_percentage | floor) \(.resets_at | floor)\"")
+    if [ -n "$new" ]; then
+      later=$(( ${new#* } - r ))
+      if [ $later -gt 3600 ] || { [ $later -ge -3600 ] && [ "${new% *}" -gt "$u" ]; }; then
+        u=${new% *} r=${new#* }; echo "$new" | put "$f"
+      fi
+    fi
+    [ "$r" -gt "$(date +%s)" ] || continue
+    [ "$u" -ge 90 ] && over="!" || over=""
+    quota="${quota:+$quota }$over${w#*:} $u% ↻$(resets_in "$r")"
+  done
+  # two windows only fit without their label and the hours after the days
+  case "$quota" in "") ;; *h\ *d\ *) quota=$(printf '%s' "$quota" | sed 's/\(↻[0-9]*d\)[0-9]*h/\1/') ;; *) quota="quota $quota" ;; esac
+  IFS='
+'
+  # shellcheck disable=SC2046
+  status=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.agent_status')
+  # a tool or question of another session in this pane never reports its end
+  [ "$(cat "$state/transcript-$HERDR_PANE_ID" 2>/dev/null)" = "$transcript" ] || rm -f "$state/run-$HERDR_PANE_ID" "$state/ask-$HERDR_PANE_ID"
+  scan="$state/scan-$HERDR_PANE_ID"; scan "$transcript" > "$scan"
+  ids=$(running_subagents "$transcript" "$scan")
+  bg=$(printf '%s' "$ids" | grep -c .)
+  sh_list=$(running_shells "$scan")
+  shells=$(printf '%s' "$sh_list" | grep -c .)
+  shrow=$(shell_row "$scan" "$sh_list")
+  sub=$(subagents "${transcript%.jsonl}/subagents/agent-$(printf '%s\n' "$ids" | head -1).meta.json" "$bg")
+  # the current step of the todo list while steps remain; the transcript path is kept for the todo popup
+  todo=$(plan "$scan" | awk 'NR == 1 { if (/ done$/) exit; n = $0 } /^▸ / { print n " " substr($0, index($0, " ") + 1); n = ""; exit } END { if (n) print n }')
+  rm -f "$scan"
+  printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
+  # shown by usage
+  printf '%s' "$quota" | put "$state/quota"
+  # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
+  act=""; [ "$status" = working ] && act=$(doing "$transcript" $((bg + shells)))
+  # where the session and those subagents work now, read by the worktrees command; herdr's cwd for the
+  # pane stays where Claude was started
+  # shellcheck disable=SC2046
+  printf '%s\n' "$dir" $(for id in $ids; do tail -n 20 "${transcript%.jsonl}/subagents/agent-$id.jsonl" 2>/dev/null | grep -o '"cwd":"[^"]*"' | tail -1 | cut -d'"' -f4; done) > "$state/wt-$HERDR_PANE_ID"
+  facts "$(branch "$dir")" "${model% (*}" "$effort" "$todo"
+  publish $(ctx_tokens "$ctx") "card_activity=$act" "card_bg=$sub" "card_shell=$shrow"
   ;;
 tool)
   # the main agent's tool in flight, for the activity row: its tool_use_id, then what it does in words, else the
@@ -307,8 +317,9 @@ ask)
 activity)
   # the main agent's tool or turn ended; a subagent's tool leaves the activity row alone. The row only shows
   # from a minute on, so most tools have nothing to clear.
-  run="$state/run-$HERDR_PANE_ID"
-  [ -n "$HERDR_PANE_ID" ] && [ -f "$run" ] && jq -e '.agent_id == null' >/dev/null 2>&1 || exit 0
+  run="$state/run-$HERDR_PANE_ID"; in=$(cat)
+  case "$in" in *'"hook_event_name":"Stop"'*) rm -f "$state/ask-$HERDR_PANE_ID" ;; esac
+  [ -n "$HERDR_PANE_ID" ] && [ -f "$run" ] && printf '%s' "$in" | jq -e '.agent_id == null' >/dev/null 2>&1 || exit 0
   began=$(stat -f %m "$run"); rm -f "$run"
   [ $(( $(date +%s) - began )) -lt 60 ] || publish "card_activity="
   ;;
@@ -351,13 +362,19 @@ cards)
       IFS=' '
       kind=$1 id=$2; shift 2
       [ "$kind" = tab ] && { herdr tab rename "$id" "$1" >/dev/null 2>&1; continue; }
+      # a pane or a workspace
       n=$#
       while [ "$n" -gt 0 ]; do
         case "$1" in display_agent=*) set -- "$@" --display-agent "${1#*=}" ;; *) set -- "$@" --token "$1" ;; esac
         shift; n=$((n - 1))
       done
-      herdr pane report-metadata "$id" --source user:card "$@" >/dev/null 2>&1
+      herdr "$kind" report-metadata "$id" --source user:card "$@" >/dev/null 2>&1
     done
+  ;;
+changed)
+  # one command per event: herdr runs 32 plugin commands at once and drops the rest. The phone first, because it
+  # has to see every state.
+  sh "$here/card.sh" phone; sh "$here/card.sh" cards; sh "$here/card.sh" worktrees --throttle
   ;;
 worktrees)
   # every linked worktree of each workspace's repo as Spaces rows card_wt_1..4 (+ card_wt_more; more would push the other workspaces off the panel):
@@ -454,7 +471,7 @@ phone-setup)
   (umask 077; printf '%s\n%s\n' "$url" "$(openssl rand -hex 16)" > "$phone")
   printf '\n  Bark 앱의 Push Encryption 설정에 아래처럼 넣어 주세요.\n\n  Algorithm  AES256\n  Mode       CBC\n  Padding    pkcs7\n  Key        %s\n  IV         0000000000000000\n\n  저장한 뒤 Enter를 누르면 시험 알림을 보냅니다. ' "$(sed -n 2p "$phone")"
   read -r _
-  push herdr "휴대폰이 연결됐습니다" && echo "  보냈습니다. 휴대폰을 확인해 주세요."
+  push herdr "휴대폰이 연결됐습니다" setup && echo "  보냈습니다. 휴대폰을 확인해 주세요."
   ;;
 phone)
   [ -f "$phone" ] || exit 0
@@ -464,8 +481,7 @@ phone)
   # sends this event for mere title changes too, and "idle" again once somebody looks at a "done" pane.
   case "$(printf '%s' "$HERDR_PLUGIN_EVENT_JSON" | jq -r .data.agent_status)" in
     working) : > "$worked"; exit 0 ;;
-    idle | done) text="끝났습니다" ;;
-    blocked) text="답을 기다립니다$(jq -r '"\n" + .ask' "$state/ask-$pane" 2>/dev/null)" ;;
+    idle | done | blocked) ;;
     *) exit 0 ;;
   esac
   rm "$worked" 2>/dev/null || exit 0
@@ -486,7 +502,13 @@ phone)
       [ "$last" -gt $((stopped + 60)) ] && exit 0
       [ $(( $(date +%s) - last )) -ge 180 ] && break
     done
-    push "$(printf '%s' "$agent" | jq -r '.result.agent.terminal_title_stripped // "herdr"')" "$text" || date '+%F %T no alert sent' >> "$state/phone-failed"
+    # what it is by now, not what the event said
+    case "$(printf '%s' "$agent" | jq -r '.result.agent | .agent_status + " " + .agent')" in
+      "blocked claude") text="답을 기다립니다$(jq -r '"\n" + .ask' "$state/ask-$pane" 2>/dev/null)" ;;
+      blocked*) text="답을 기다립니다" ;;
+      *) text="끝났습니다" ;;
+    esac
+    push "$(printf '%s' "$agent" | jq -r '.result.agent.terminal_title_stripped // "herdr"')" "$text" "$pane-$seq" || date '+%F %T no alert sent' >> "$state/phone-failed"
   ) >/dev/null 2>&1 &
   ;;
 configure)
