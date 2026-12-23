@@ -28,9 +28,11 @@ herdr-agent-inbox ranks them. Its Inbox view sorts across workspaces, so `card.s
 view that groups by workspace first, on every statusline refresh and agent state change.
 
 A Claude agent whose turn has ended still shows `working` while its background subagents run;
-an approval dialog still shows `blocked`. When the last subagent finishes, herdr shows a
+an approval dialog still shows `blocked`. When the last subagent finishes, card.sh shows a
 `Subagents done · tab 2` notification naming it, and when every step of the todo list is completed,
-a `Plan done · tab 2` notification naming the last step.
+a `Plan done · tab 2` notification naming the last step. A Claude turn that ends with no subagent or
+background shell still running shows `Claude done: <title>`. These are OSC 9 desktop notifications written to each terminal attached to
+herdr, so they reach Ghostty over SSH too; herdr's own toast uses OSC 99, which Ghostty ignores.
 
 The activity row never calls a session stalled, since a long build or test is normal. It names the tool the main agent
 runs (its subagents' tools are left out), or, with no tool running, how long the transcript has

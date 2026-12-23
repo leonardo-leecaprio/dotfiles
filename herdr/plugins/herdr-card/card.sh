@@ -160,14 +160,24 @@ plan() {
       (.[] | ({completed: "✔", in_progress: "▸"}[.status] // "○") + " " + .content)' 2>/dev/null
 }
 
-# notify_once <key> <active 0|1> <body> <title>: one herdr notification when <key> goes from active to
+# alert <title> <body>: a desktop notification (OSC 9) on every terminal attached to herdr, at the desk
+# or over SSH. herdr's own delivery sends OSC 99, which Ghostty ignores, and herdr drops OSC 9 a pane
+# prints, so this writes to each client's tty. Ghostty hides it while its window is focused.
+alert() {
+  msg=$(printf '%s: %s' "$1" "$2" | tr -d '\000-\037')
+  for t in $(ps -axo tty=,command= | awk '$1 != "??" && $2 ~ /(^|\/)herdr$/ { print $1 }'); do
+    printf '\033]9;%s\007' "$msg" > "/dev/$t" 2>/dev/null
+  done
+}
+
+# notify_once <key> <active 0|1> <body> <title>: one notification when <key> goes from active to
 # inactive. The marker <key>-<pane> exists while active and keeps the body it had, used when <body> is
 # empty at the end; mv lets only one concurrent statusline run claim it.
 notify_once() {
   m="$state/$1-$HERDR_PANE_ID"
   if [ "$2" = 1 ]; then printf '%s' "$3" > "$m"
   elif mv "$m" "$m.done" 2>/dev/null; then
-    herdr notification show "$4" --body "${3:-$(cat "$m.done")}" --sound done >/dev/null 2>&1
+    alert "$4" "${3:-$(cat "$m.done")}"
   fi
 }
 
@@ -273,8 +283,16 @@ notify)
 activity)
   [ -n "$HERDR_PANE_ID" ] || exit 0
   # the main agent's tool or turn ended; a subagent's tool leaves the activity row alone
-  if jq -e '.agent_id == null' >/dev/null 2>&1; then
+  in=$(cat)
+  if printf '%s' "$in" | jq -e '.agent_id == null' >/dev/null 2>&1; then
     rm -f "$state/run-$HERDR_PANE_ID"; publish "card_cmd=" "card_activity="
+    # a turn that ends while subagents or background shells still run is a pause, not the end of the
+    # work; it resumes when they report, and the turn after that notifies
+    t=$(printf '%s' "$in" | jq -r '.transcript_path // empty')
+    if printf '%s' "$in" | jq -e '.hook_event_name == "Stop"' >/dev/null 2>&1 &&
+      [ -z "$(running_subagents "$t")$(running_shells "$t")" ]; then
+      alert "Claude done" "$(herdr agent get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.agent.terminal_title_stripped // empty')"
+    fi
   else
     publish "card_cmd="
   fi
