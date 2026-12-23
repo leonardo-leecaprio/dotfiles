@@ -23,7 +23,7 @@ stub herdr 'case "$1 $2" in
 "workspace list") echo "{\"result\":{\"workspaces\":[{\"workspace_id\":\"w1\"},{\"workspace_id\":\"w2\"}]}}" ;;
 "pane list") echo "{\"result\":{\"panes\":[{\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"agent\":\"claude\",\"cwd\":\"/r\"},{\"pane_id\":\"p2\",\"workspace_id\":\"w1\",\"cwd\":\"/r\"}]}}" ;;
 "worktree list") echo "{\"result\":{\"source\":{\"repo_root\":\"/r\"},\"worktrees\":[$WTS]}}" ;;
-"pane get") echo "{\"result\":{\"pane\":{\"agent_status\":\"working\"}}}" ;;
+"pane get") echo "{\"result\":{\"pane\":{\"agent_status\":\"${ST:-working}\"}}}" ;;
 "api snapshot") echo "{\"result\":{\"snapshot\":{\"workspaces\":[{\"workspace_id\":\"w1\",\"label\":\"EDR\"}],\"tabs\":[{\"tab_id\":\"t1\",\"label\":\"1\"}],\"agents\":[{\"agent\":\"claude\",\"pane_id\":\"p1\",\"workspace_id\":\"w1\",\"tab_id\":\"t1\",\"agent_status\":\"${ST:-working}\",\"terminal_title_stripped\":\"a * b\",\"tokens\":{}}]}}}" ;;
 *) echo "$*" >> "$T/log" ;;
 esac'
@@ -91,7 +91,7 @@ quota() {
   CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage; got=$(sed -n 's/.* w[12] .*--token card_quota=\(.*\) --token card_rule.*/\1/p' "$T/log" | paste -sd'|' -)
   if [ "$got" = "$2|" ]; then echo "ok   $got"; else echo "FAIL want: $2|"; echo "      got: $got"; fail=1; fi
 }
-in2h=$(( $(date +%s) + 7890 )); in4d=$(( $(date +%s) + 385230 ))
+in2h=$(( $(date +%s) + 7915 )); in4d=$(( $(date +%s) + 386400 ))
 quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" 'quota 7d 38% ↻4d11h'
 quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d'
 # every session reports the numbers of its own last reply, so an idle one is behind, and a new one has none yet
@@ -101,7 +101,7 @@ quota '{}' '5h 42% ↻2h11m !7d 93% ↻4d'
 touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$T/.local/state/herdr-card/quota"; : > "$T/log"; CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage
 if grep -q 'card_quota=.*quota\|card_quota=5h' "$T/log"; then echo "FAIL old quota shown"; fail=1; else echo "ok   an old quota goes"; fi
 # a new window starts low
-quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10000))}}" '5h 3% ↻4h58m !7d 93% ↻4d'
+quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10015))}}" '5h 3% ↻4h58m !7d 93% ↻4d'
 
 # a tool that has run for a minute: its description, else its command without the leading cd
 act() {
@@ -171,8 +171,21 @@ mv "$T/herdr.fast" "$T/herdr"; rm "$T/.local/state/herdr-card/next-statusline"
 
 # waiting agents first, then by workspace; a stored question adds to what is known of a session
 stub nc 'cat > "$T/view"'; : > "$T/log"; echo '{"pane":"p1","branch":"main"}' > "$T/.local/state/herdr-card/facts-p1"; hook ask '{"tool_name":"Read"}'; ST=blocked sh "$here/card.sh" cards
-got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else . end) + " " + .order) | join(", ")' "$T/view") $(grep -c 'card_cmd=│ $ Read .*card_where=│ ⌥ main' "$T/log")"
+got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else . end) + " " + .order) | join(", ")' "$T/view") $(grep -c 'display-agent $ Read.*card_cmd=│ $ Read .*card_where=│ ⌥ main\|card_cmd=│ $ Read .*card_where=│ ⌥ main.*display-agent $ Read' "$T/log")"
 want='card_pin asc, workspace_order asc, card_head asc, rank asc, state_change_seq desc 1'
+if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
+
+# a background shell shows while it holds its output file open, a subagent also while it waits for its own background
+# work, and a tool only while the agent works
+S="$T/.local/state/herdr-card"; o="$(cd "$T" && pwd -P)/b1.output"; : > "$o"; printf '%s' "$T/x.jsonl" > "$S/transcript-p1"
+echo "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"s1\",\"content\":\"Command running in background with ID: b1. Output is being written to: $o. x\"}]}}" > "$T/x.jsonl"
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"s1","name":"Bash","input":{"run_in_background":true,"command":"serve"}}]}}' >> "$T/x.jsonl"
+echo '{"text":"Async agent launched successfully. (internal) agentId: ab12"}' >> "$T/x.jsonl"; echo '<task-id>ab12</task-id> <summary>Agent x is waiting on its own background work</summary>' >> "$T/x.jsonl"
+mkdir -p "$T/x/subagents"; echo '{"description":"x"}' > "$T/x/subagents/agent-ab12.meta.json"
+printf 'u7\nmake\n' > "$S/run-p1"; touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$S/run-p1"
+rows() { : > "$T/log"; hook session "{\"transcript_path\":\"$T/x.jsonl\"}"; sed 's/ --token /\n/g' "$T/log" | sed -En 's/^card_(activity|bg|shell)=//p' | paste -sd';' -; }
+exec 8> "$o"; got=$(rows); exec 8>&-; got="$got|$(export ST=idle; rows)"; rm "$S/run-p1"
+want='│ ◷ make · 6m;│ ↳ x · 0m;│ $ serve · 0m|;│ ↳ x · 0m;'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # worktrees: ✓ only for a branch that has commits of its own and is merged
@@ -182,7 +195,10 @@ for b in merged open; do g checkout "feat/$b"; g commit --allow-empty -m "$b"; d
 wt() { printf '{"is_linked_worktree":true,"path":"/w/%s","branch":"feat/%s"}' "$1" "$1"; }
 WTS="$(wt merged),$(wt open),$(wt fresh)"; sed -i '' "s#repo_root\\\\\":\\\\\"/r#repo_root\\\\\":\\\\\"$G#" "$T/herdr"; : > "$T/log"; sh "$here/card.sh" worktrees
 got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^card_wt_[1-4]=\(.\)/\1/p' | paste -sd'|' -)
-want='○ feat/fresh|○ feat/open|✓ feat/merged'
+# the first pane's folder against its upstream
+git clone -q "$G" "$T/r2"; git -C "$T/r2" -c user.name=t -c user.email=t@t commit -q --allow-empty -m mine; g commit --allow-empty -m a; g commit --allow-empty -m b; git -C "$T/r2" fetch -q
+sed -i '' "s#cwd\\\\\":\\\\\"/r\\\\\"#cwd\\\\\":\\\\\"$T/r2\\\\\"#" "$T/herdr"; : > "$T/log"; sh "$here/card.sh" worktrees; got="$got $(grep -o 'card_sync=[^-]*' "$T/log" | head -1)"
+want='○ feat/fresh|○ feat/open|✓ feat/merged card_sync=1 to push, 2 behind origin '
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away
