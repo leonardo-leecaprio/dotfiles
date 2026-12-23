@@ -59,6 +59,8 @@ include "card-text";
             (if .agent == "claude" then "\ue1a0" else "\ue1a1" end) + "  " + $fact.model + (if ($fact.effort // "") != "" then " · " + $fact.effort else "" end) | line
           else "" end),
         card_todo: (if .agent_status == "working" and ($fact.plan // "") != "" then $fact.plan | line else "" end),
+        # card.sh sends this row while the agent works; a card that folds drops it at once
+        card_activity: (if $open then $a.tokens.card_activity // "" else "" end),
         card_last: ("└ " + (if .pin != "2" then $space | fit(10)
           elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))
       }

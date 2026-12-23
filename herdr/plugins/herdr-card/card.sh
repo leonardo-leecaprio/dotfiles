@@ -314,14 +314,15 @@ E
   printf '%s' "$transcript" > "$state/transcript-$HERDR_PANE_ID"
   # shown by usage
   printf '%s' "$quota" | put "$state/quota"
-  # the activity row, only while herdr shows the pane working (a tool cut off by Esc then reads idle)
-  act=""; [ "$status" = working ] && act=$(doing "$transcript" $((bg + shells)) "$more")
+  # the activity row, only while herdr shows the pane working: a tool cut off by Esc then reads idle, and a card at
+  # rest gets no more updates, so its row would freeze
+  act=""; [ "$status" = working ] && { act=$(doing "$transcript" $((bg + shells)) "$more"); act=${act:-${sub:-$shrow}}; }
   # where the session and those subagents work now, read by the worktrees command; herdr's cwd for the
   # pane stays where Claude was started
   # shellcheck disable=SC2046
   printf '%s\n' "$dir" $(for id in $ids; do tail -n 20 "${transcript%.jsonl}/subagents/agent-$id.jsonl" 2>/dev/null | grep -o '"cwd":"[^"]*"' | tail -1 | cut -d'"' -f4; done) > "$state/wt-$HERDR_PANE_ID"
   facts "$(branch "$dir")" "${model% (*}" "$effort" "$todo"
-  publish $(ctx_tokens "$ctx") "card_activity=${act:-${sub:-$shrow}}"
+  publish $(ctx_tokens "$ctx") "card_activity=$act"
   ;;
 tool)
   # the main agent's tool in flight, for the activity row: its tool_use_id, then what it does in words, else the
@@ -406,6 +407,10 @@ started)
   sh "$here/card.sh" cards; sh "$here/card.sh" worktrees
   ;;
 changed)
+  # a question is over once the agent is no longer blocked; one left behind would show again, in red, the next time
+  # herdr sees a dialog no hook reports. The 10 s spare a question whose hook came just before herdr saw it.
+  p=$(printf '%s' "$HERDR_PLUGIN_EVENT_JSON" | jq -r 'select(.data.agent_status != "blocked") | .data.pane_id // empty' 2>/dev/null)
+  [ -n "$p" ] && [ -f "$state/ask-$p" ] && [ $(( $(date +%s) - $(stat -f %m "$state/ask-$p") )) -ge 10 ] && rm -f "$state/ask-$p"
   # one command per event: herdr runs 32 plugin commands at once and drops the rest. The phone first, because it
   # has to see every state.
   sh "$here/card.sh" phone; sh "$here/card.sh" cards; sh "$here/card.sh" worktrees --throttle

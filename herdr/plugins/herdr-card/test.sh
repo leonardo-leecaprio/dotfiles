@@ -184,8 +184,8 @@ got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else 
 want='card_pin asc, workspace_order asc, card_head asc, rank asc, state_change_seq desc 1'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
-# one activity row: a tool only while the agent works, else the first subagent, also while it waits for its own
-# background work; a background shell counts while it holds its output file open
+# one activity row while the agent works: its tool, else the first subagent, also while it waits for its own
+# background work; a background shell counts while it holds its output file open. At rest, none
 S="$T/.local/state/herdr-card"; o="$(cd "$T" && pwd -P)/b1.output"; : > "$o"; printf '%s' "$T/x.jsonl" > "$S/transcript-p1"
 echo "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"s1\",\"content\":\"Command running in background with ID: b1. Output is being written to: $o. x\"}]}}" > "$T/x.jsonl"
 echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"s1","name":"Bash","input":{"run_in_background":true,"command":"serve"}}]}}' >> "$T/x.jsonl"
@@ -193,8 +193,8 @@ echo '{"text":"Async agent launched successfully. (internal) agentId: ab12"}' >>
 mkdir -p "$T/x/subagents"; echo '{"description":"x"}' > "$T/x/subagents/agent-ab12.meta.json"
 printf 'u7\nmake\n' > "$S/run-p1"; touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$S/run-p1"
 rows() { : > "$T/log"; hook session "{\"transcript_path\":\"$T/x.jsonl\"}"; sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p'; }
-exec 8> "$o"; got=$(rows); got="$got|$(export ST=idle; rows)"; exec 8>&-; got="$got|$(export ST=idle; rows)"; rm "$S/run-p1"
-want='│ ◷ make · 6m ↳1 &1|│ ↳ x · 0m &1|│ ↳ x · 0m'
+exec 8> "$o"; got=$(rows); mv "$S/run-p1" "$S/run-off"; got="$got|$(rows)"; exec 8>&-; got="$got|$(export ST=idle; rows)"; rm "$S/run-off"
+want='│ ◷ make · 6m ↳1 &1|│ ↳ x · 0m &1|'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # worktrees: ✓ only for a branch that has commits of its own and is merged
@@ -211,6 +211,13 @@ if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; ec
 q4="$T/q.jsonl"; echo '{}' > "$q4"; touch -t "$(date -v-4M +%Y%m%d%H%M.%S)" "$q4"
 : > "$T/log"; hook session "{\"transcript_path\":\"$q4\"}"; got=$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')
 if [ "$got" = '│ ◷ no output · 4m' ]; then echo "ok   $got"; else echo "FAIL silence: $got"; fail=1; fi
+
+# a question left from an earlier block goes once the agent is no longer blocked, unless it has only just come
+f="$S/ask-p1"; echo '{"ask":"$ old"}' > "$f"; touch -t "$(date -v-20S +%Y%m%d%H%M.%S)" "$f"
+HERDR_PLUGIN_EVENT_JSON='{"data":{"pane_id":"p1","agent_status":"blocked"}}' sh "$here/card.sh" changed; got=$(ls "$f" 2>/dev/null | wc -l | tr -d ' ')
+HERDR_PLUGIN_EVENT_JSON='{"data":{"pane_id":"p1","agent_status":"working"}}' sh "$here/card.sh" changed; got="$got$(ls "$f" 2>/dev/null | wc -l | tr -d ' ')"
+echo '{"ask":"$ new"}' > "$f"; HERDR_PLUGIN_EVENT_JSON='{"data":{"pane_id":"p1","agent_status":"idle"}}' sh "$here/card.sh" changed; got="$got$(ls "$f" 2>/dev/null | wc -l | tr -d ' ')"
+rm -f "$f"; if [ "$got" = '101' ]; then echo "ok   an old question goes"; else echo "FAIL old question: $got"; fail=1; fi
 
 # the todo row of a Claude Code session: TaskCreate results name each task, TaskUpdate moves it on or deletes it
 k="$T/k.jsonl"; r() { printf '{"type":"user","message":{"content":[{"type":"tool_result","content":%s}]}}\n' "$1" >> "$k"; }

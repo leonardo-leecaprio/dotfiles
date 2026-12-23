@@ -97,6 +97,10 @@ want='pane|p1|card_pin=3|card_group=── at rest ─────────�
 workspace|w1|card_count=✓1 ○2'
 if [ "$got" = "$want" ]; then echo "ok   an idle card folds"; else echo "FAIL fold, want: $want"; echo "      got: $got"; fail=1; fi
 
+# a card that folds drops the activity row card.sh sent while it worked
+got=$(printf '%s' "$same" | jq '(.snapshot.agents[] | select(.pane_id == "p1")) |= (.agent_status = "done" | .tokens.card_activity = "│ ↳ x · 12m")' | jq -L "$here" -rf "$here/cards.jq" | grep -c '^pane	p1	.*card_activity=$\|^pane	p1	.*card_activity=	')
+if [ "$got" = 1 ]; then echo "ok   a folded card drops its activity"; else echo "FAIL folded activity: $got"; fail=1; fi
+
 # a finished agent that was settled by hand goes to the cards at rest, after the idle ones
 got=$(printf '%s' "$input" | jq '(.snapshot.agents[] | select(.pane_id == "p3").tokens.flag) = "⚑"' | jq -L "$here" -rf "$here/cards.jq" | grep '^pane	p3' | tr '\t' '|' | cut -d'|' -f4-)
 if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_last=└ 쇼핑몰 앱' ]; then echo "ok   a settled finished card"; else echo "FAIL settled: $got"; fail=1; fi
