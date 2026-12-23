@@ -418,10 +418,12 @@ changed)
   (sleep 1; sh "$here/card.sh" cards) >/dev/null 2>&1 &
   ;;
 worktrees)
-  # every linked worktree of each workspace's repo as Spaces rows card_wt_1..4 (+ card_wt_more; more would push the other workspaces off the panel):
+  # the linked worktrees of each workspace's repo, but those open as a workspace of their own, in Spaces rows:
   #   ● in use: a pane's cwd, a Claude session or its running subagent is inside it
   #   ✓ merged: its branch has a commit of its own and is in the main checkout's HEAD or origin/HEAD
   #   ○ neither
+  # Those in use by name in card_wt_1..4; the rest counted in card_wt_more ("+5 more · ✓1"), or named when it is one.
+  # More rows would push the other workspaces off the panel.
   stamp="$state/worktrees.stamp"
   [ "$2" = --throttle ] && [ -f "$stamp" ] && [ $(( $(date +%s) - $(stat -f %m "$stamp") )) -lt 60 ] && exit 0
   : > "$stamp"
@@ -436,7 +438,7 @@ worktrees)
       --token card_wt_3= --token card_wt_4= --token card_wt_more= >/dev/null 2>&1; continue ;; esac
     list=$(herdr worktree list --workspace "$ws" 2>/dev/null)
     root=$(printf '%s' "$list" | jq -r '.result.source.repo_root // empty')
-    rows=$(printf '%s' "$list" | jq -r '.result.worktrees[]? | select(.is_linked_worktree) | .path + "\t" + (.branch // (.path | split("/") | last))' |
+    rows=$(printf '%s' "$list" | jq -r '.result.worktrees[]? | select(.is_linked_worktree and .open_workspace_id == null) | .path + "\t" + (.branch // (.path | split("/") | last))' |
       while IFS='	' read -r path branch; do
         m="1 ○"
         # a branch just created from HEAD is in HEAD too; its reflog shows whether it ever moved past "branch: Created"
@@ -445,11 +447,13 @@ worktrees)
         for b in $busy; do case "$b" in ("$path" | "$path"/*) m="0 ●" ;; esac; done
         echo "$m $branch"
       done | sort | cut -c3-)
+    used=$(printf '%s\n' "$rows" | grep '^●' | head -4)
+    rest=$(printf '%s\n' "$rows" | grep . | grep -vxF -e "$used")
     set --
     k=1
-    while [ $k -le 4 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$rows" | sed -n "${k}p")"; k=$((k + 1)); done
-    n=$(printf '%s' "$rows" | grep -c .)
-    more=""; [ "$n" -gt 4 ] && more="+$((n - 4)) more"
+    while [ $k -le 4 ]; do set -- "$@" --token "card_wt_$k=$(printf '%s\n' "$used" | sed -n "${k}p")"; k=$((k + 1)); done
+    n=$(printf '%s' "$rest" | grep -c .) merged=$(printf '%s' "$rest" | grep -c '^✓')
+    case $n in 0) more="" ;; 1) more=$rest ;; *) more="+$n more"; [ "$merged" -gt 0 ] && more="$more · ✓$merged" ;; esac
     herdr workspace report-metadata "$ws" --source user:card "$@" --token "card_wt_more=$more" >/dev/null 2>&1
   done
   ;;

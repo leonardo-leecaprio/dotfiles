@@ -82,8 +82,9 @@ Delete `~/.config/herdr/phone` to stop.
 ### Spaces panel
 
 The panel shows this Mac's load on top, then the agents per state of each workspace, with the marks of the cards
-(`×1 ✓1 ◐2 ○2`; `●` and `⚑` are agents marked unread or settled by hand) and its branch on one row, then up to four linked worktrees
-of its repo, those in use first (`+8 more` counts the rest):
+(`×1 ✓1 ◐2 ○2`; `●` and `⚑` are agents marked unread or settled by hand) and its branch on one row, then the linked
+worktrees of its repo that are in use, by name. The others are counted, or named when only one is left. A worktree
+open as a workspace of its own shows under its repo's workspace instead:
 
 ```
 cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor counts it · free disk
@@ -91,8 +92,8 @@ cpu 78% · mem 72% · 158G free      CPU · memory used, as Activity Monitor cou
                                    session has reported for 5 minutes
   ◐ EDR · ◐2 ○1 · main ↑22 ↓587    its branch: 22 commits to push, and 587 on GitHub's main that this folder lacks
   ● feat/windivert-sni             in use: a pane, a Claude session or its subagent is in it
-  ○ feat/block-notification-hel…   not merged yet, or no commit of its own yet
-  ✓ feat/signed-policy             its commits are in the main checkout's HEAD or origin/HEAD
+  +8 more · ✓2                     the other worktrees; 2 are merged, their commits in the main checkout's HEAD or
+                                   origin/HEAD. A lone one shows by name: ✓ merged, ○ not merged or no commit yet
 ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄    the next workspace
   ◐ TLR · ◐3
 ```

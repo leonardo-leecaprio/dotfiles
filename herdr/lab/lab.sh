@@ -26,7 +26,7 @@ shot)
   if [ -x "$chrome" ]; then
     cols=$(t display -p -t ui '#{window_width}') rows=$(t display -p -t ui '#{window_height}')
     python3 "$here/shot.py" "$out.ansi" "$out.html" "$cols" &&
-      "$chrome" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
+      "$chrome" --headless=new --use-mock-keychain --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
         --window-size="$((cols * 7 + 40)),$((rows * 19 + 20))" --screenshot="$out.png" "file://$out.html" >/dev/null 2>&1
   fi
   echo "$out.txt"; [ -f "$out.png" ] && echo "$out.png"

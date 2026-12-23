@@ -65,7 +65,7 @@ echo '{"cwd":"/r/b/src","message":"\"cwd\":\"/r/c\""}' > "$T/s/subagents/agent-a
 echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\":{\"current_dir\":\"/r/a\"}}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline
 i=0; until grep -q ' w1 .*card_wt_1=' "$T/log" && ! running || [ $i -ge 50 ]; do sleep .1; i=$((i + 1)); done
 got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | grep '^card_wt_.*=.' | paste -sd' ' -)
-want='card_wt_1=● feat/a card_wt_2=● feat/b card_wt_3=○ feat/c'
+want='card_wt_1=● feat/a card_wt_2=● feat/b card_wt_more=○ feat/c'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # herdr alone says when an agent has stopped: it reads the whole screen, and a finished subagent, shell or
@@ -203,8 +203,11 @@ g commit --allow-empty -m 0; for b in merged open fresh; do g branch "feat/$b"; 
 for b in merged open; do g checkout "feat/$b"; g commit --allow-empty -m "$b"; done; g checkout main; g merge --no-ff feat/merged
 wt() { printf '{"is_linked_worktree":true,"path":"/w/%s","branch":"feat/%s"}' "$1" "$1"; }
 WTS="$(wt merged),$(wt open),$(wt fresh)"; sed -i '' "s#repo_root\\\\\":\\\\\"/r#repo_root\\\\\":\\\\\"$G#" "$T/herdr"; : > "$T/log"; sh "$here/card.sh" worktrees
-got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^card_wt_[1-4]=\(.\)/\1/p' | paste -sd'|' -)
-want='○ feat/fresh|○ feat/open|✓ feat/merged'
+got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^card_wt_more=//p')
+# a worktree open as a workspace of its own shows there, not in this list
+WTS="$WTS,$(wt merged | sed 's/}$/,"open_workspace_id":"w9"}/')"; : > "$T/log"; rm -f "$S/worktrees.stamp"; sh "$here/card.sh" worktrees
+got="$got|$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^card_wt_more=//p')"
+want='+3 more · ✓1|+3 more · ✓1'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
 # with nothing running, 3m+ of silence in the transcript is told as such
@@ -229,7 +232,7 @@ if [ "$got" = '≡ 2/2 b c' ]; then echo "ok   tasks: $got"; else echo "FAIL tas
 
 # a workspace in a linked worktree gets no worktree rows: its repo's workspace has them
 rm -f "$S/worktrees.stamp"; : > "$T/log"; W2=',"worktree":{"is_linked_worktree":true}' sh "$here/card.sh" worktrees
-got="$(grep -c ' w1 .*card_wt_1=. ' "$T/log") $(grep -c ' w2 .*card_wt_1= --token card_wt_2= .*card_wt_more=' "$T/log")"
+got="$(grep -c ' w1 .*card_wt_more=+' "$T/log") $(grep -c ' w2 .*card_wt_1= --token card_wt_2= .*card_wt_more=$' "$T/log")"
 if [ "$got" = '1 1' ]; then echo "ok   a worktree workspace lists no worktrees"; else echo "FAIL worktree workspace: $got"; fail=1; fi
 
 # configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away

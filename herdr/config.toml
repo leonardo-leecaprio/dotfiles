@@ -136,12 +136,12 @@ rows = [
   # the branch and herdr's own ahead and behind counts on the name's row, in one quiet colour: a checkout that stays
   # behind is harmless. A long row loses its end, the ↓ count, first
   ["state_icon", "workspace", "$card_count", "branch", { token = "git_status", fg = "#5d5445" }],
-  # herdr-card: linked worktrees, ● in use, ✓ merged, ○ neither
+  # herdr-card: linked worktrees in use (●), then the others counted, or one by name (✓ merged, ○ not)
   [{ token = "$card_wt_1", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_2", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_3", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
   [{ token = "$card_wt_4", fg = "#5d5445", rules = [{ contains = "●", fg = "#7f4410" }, { contains = "✓", fg = "#3f5c20" }] }],
-  [{ token = "$card_wt_more", fg = "#5d5445" }],
+  [{ token = "$card_wt_more", fg = "#5d5445", rules = [{ starts_with = "✓", fg = "#3f5c20" }] }],
 ]
 
 [experimental]
