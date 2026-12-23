@@ -6,6 +6,7 @@
 | `herdr/plugins/herdr-card/` | linked as a herdr plugin; `~/.config/herdr/card` points here |
 | `herdr/agent-detection/claude.toml` | linked from `~/.config/herdr/agent-detection/claude.toml`: herdr's Claude screen rules plus one that reads running background shells as working. It shadows herdr's remote rules, so re-copy them when `herdr server agent-manifests` shows a newer remote |
 | `ghostty/config.ghostty` | `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` |
+| `ghostty/remote-fonts.sh` | run on a computer that attaches over ssh: copies the fonts and the font map to it |
 
 ## herdr agent sidebar
 
@@ -126,6 +127,17 @@ mkdir -p ~/.config/herdr/agent-detection
 ln -s ~/dotfiles/herdr/agent-detection/claude.toml ~/.config/herdr/agent-detection/claude.toml
 herdr server reload-agent-manifests
 ```
+
+A computer that attaches over ssh draws herdr with its own fonts. Without these it shows the brand icons as
+Chinese characters or ⑮ ⑯, and Hangul in a serif font. Run this there, with the address used for ssh, then quit
+and reopen Ghostty:
+
+```sh
+ssh <user@host> cat dotfiles/ghostty/remote-fonts.sh > /tmp/remote-fonts.sh && sh /tmp/remote-fonts.sh <user@host>
+```
+
+If Korean turns into unrelated characters in one long-lived tab only, that is a Ghostty 1.4.0 bug: press Cmd+=
+and then Cmd+0 there.
 
 The height of the Agents panel is not in `config.toml`. Drag the line between Spaces and Agents;
 herdr saves it in `~/.local/state/herdr/client-shell/`.

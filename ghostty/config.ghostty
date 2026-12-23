@@ -60,3 +60,6 @@ font-codepoint-map = U+E1B7-U+E1B7=Herdr Agent MiMo
 # The default font lacks ⎿ (U+23BF, Claude Code's result marker) and ⎇ (U+2387, herdr-card branch
 # marker); Ghostty's own fallback picked a CJK font and drew a Hanja-like glyph. Pin the block.
 font-codepoint-map = U+2300-U+23FF=Apple Symbols
+
+# Pin Hangul and the card symbols to D2Coding: otherwise the fallback font depends on which glyph loads first.
+font-codepoint-map = U+21B3,U+21BB,U+25B0-U+25B1,U+2691,U+2714,U+3131-U+318E,U+AC00-U+D7A3=D2Coding
