@@ -24,7 +24,8 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
   │ ◷ Run the tests · 6m ↳2 &1    what it does: a tool it has run for 1m+, else its first running subagent
                                   (`↳ #11 WinDivert SNI … · 12m +1`), else a background shell (`& npm run build · 2m`);
-                                  ↳2 and &1 count the subagents and shells that run beside it
+                                  ↳2 and &1 count the subagents and shells that run beside it; `◷ no output · 4m` when
+                                  nothing has run or come back for 3m+
   └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (gold 50%+, orange 75%+, red 90%+)
   ○ 매뉴얼 작성                    a card at rest, done or idle, folds to its title and last line
   └ tab 4 · 2h · ctx 58% ▰▰▰▱▱

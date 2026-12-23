@@ -207,6 +207,11 @@ got=$(grep ' w1 .*card_wt_1=' "$T/log" | sed 's/ --token /\n/g' | sed -n 's/^car
 want='○ feat/fresh|○ feat/open|✓ feat/merged'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 
+# with nothing running, 3m+ of silence in the transcript is told as such
+q4="$T/q.jsonl"; echo '{}' > "$q4"; touch -t "$(date -v-4M +%Y%m%d%H%M.%S)" "$q4"
+: > "$T/log"; hook session "{\"transcript_path\":\"$q4\"}"; got=$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')
+if [ "$got" = '│ ◷ no output · 4m' ]; then echo "ok   $got"; else echo "FAIL silence: $got"; fail=1; fi
+
 # the todo row of a Claude Code session: TaskCreate results name each task, TaskUpdate moves it on or deletes it
 k="$T/k.jsonl"; r() { printf '{"type":"user","message":{"content":[{"type":"tool_result","content":%s}]}}\n' "$1" >> "$k"; }
 u() { printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TaskUpdate","input":{"taskId":"%s","status":"%s"}}]}}\n' "$1" "$2" >> "$k"; }

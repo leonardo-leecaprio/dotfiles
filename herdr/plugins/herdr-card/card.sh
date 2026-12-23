@@ -95,7 +95,7 @@ subagents() {
   text '"↳ " + (.description | gsub("\\s+"; " ")) | line($tail)' -r --arg tail " · $(dur $(( $(date +%s) - born )))$more$3" "$1" 2>/dev/null || echo "│ ↳ bg $2$3"
 }
 
-# doing <transcript> <running subagents> [counts] -> "│ ◷ Run the tests · 6m ↳2 &1" | "│ no output 4m" | nothing:
+# doing <transcript> <running subagents> [counts] -> "│ ◷ Run the tests · 6m ↳2 &1" | "│ ◷ no output · 4m" | nothing:
 # what the main agent has done for 1m+, for the activity row, with the counts of what runs beside it. A tool runs from its PreToolUse (run-<pane>, written
 # by the tool hook) until its result reaches the transcript, which also covers an Esc that skips
 # PostToolUse. "no output" is 3m+ without a transcript write: long thinking or a hung API call alike.
@@ -108,7 +108,7 @@ doing() {
     [ "$t" -ge 60 ] && sed -n 2p "$run" | text '"◷ " + . | line($tail)' -Rr --arg tail " · $(dur "$t")$3"
   elif [ "$2" -eq 0 ] && [ -f "$1" ]; then
     t=$(( now - $(stat -f %m "$1") ))
-    [ "$t" -ge 180 ] && echo "│ no output $(dur "$t")"
+    [ "$t" -ge 180 ] && echo "│ ◷ no output · $(dur "$t")"
   fi
 }
 
