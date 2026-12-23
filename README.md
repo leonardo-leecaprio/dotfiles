@@ -5,6 +5,7 @@
 | `herdr/config.toml` | `~/.config/herdr/config.toml` (herdr TUI) |
 | `herdr/plugins/herdr-card/` | linked as a herdr plugin; `~/.config/herdr/card` points here |
 | `herdr/agent-detection/claude.toml` | linked from `~/.config/herdr/agent-detection/claude.toml`: herdr's Claude screen rules plus one that reads running background shells as working. It shadows herdr's remote rules, so re-copy them when `herdr server agent-manifests` shows a newer remote |
+| `herdr/bin/herdr` | linked from `~/.local/bin/herdr`, before the real one on PATH: refuses a script that would close a running agent |
 | `herdr/local.herdr-server.plist` | `~/Library/LaunchAgents/` (herdr at login) |
 | `ghostty/config.ghostty` | `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty` |
 | `ghostty/remote-fonts.sh` | run on a computer that attaches over ssh: copies the fonts, the font map and the look to it, and adds the commands `mini` and `minipaste` |
@@ -184,6 +185,7 @@ herdr integration install claude && herdr integration install codex
 herdr plugin link ~/dotfiles/herdr/plugins/herdr-card
 ln -s ~/dotfiles/herdr/plugins/herdr-card ~/.config/herdr/card
 herdr plugin action invoke configure --plugin herdr-card
+ln -s ~/dotfiles/herdr/bin/herdr ~/.local/bin/herdr
 
 # 3. the other plugins
 git clone https://github.com/levi-qiao/herdr-agent-usage ~/.local/src/herdr-agent-usage

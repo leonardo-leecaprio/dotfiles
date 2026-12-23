@@ -1,0 +1,21 @@
+#!/bin/sh
+# herdr, found on PATH before the real one: no script ends a running agent of the live server by mistake.
+# On 2026-12-23 a test meant for a throwaway server closed every workspace, because HERDR_SOCKET_PATH, which each
+# pane inherits, still named the live one. A person at a terminal may close anything; a script that really means it
+# sets HERDR_CLOSE_AGENTS=1. Calls of the real binary by its path, and of its socket, do not come through here.
+IFS=:
+for d in $PATH; do real=$d/herdr; [ -x "$real" ] && ! [ "$real" -ef "$0" ] && break; done
+unset IFS
+case "$1 $2" in
+"workspace close" | "tab close" | "pane close" | "server stop" | "session stop" | "session delete" | "worktree remove") ;;
+*) exec "$real" "$@" ;;
+esac
+live=$(eval echo "~$(id -un)")/.config/herdr/herdr.sock
+if [ -t 0 ] || [ -n "$HERDR_CLOSE_AGENTS" ] || ! [ "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" -ef "$live" ]; then exec "$real" "$@"; fi
+# the agents in the named workspace, tab or pane; all of them when the command names none
+agents=$("$real" api snapshot 2>/dev/null | jq -r '.result.snapshot | ([.workspaces[].workspace_id, .tabs[].tab_id, .panes[]?.pane_id, .agents[].pane_id]) as $known
+  | ($ARGS.positional | map(select(. as $id | $known | index($id)))) as $ids
+  | .agents[] | select(($ids | length) == 0 or ([.workspace_id, .tab_id, .pane_id] | any(. as $id | $ids | index($id)))) | "  \(.pane_id) \(.agent_status) \(.terminal_title_stripped // .agent)"' --args "$@")
+[ -n "$agents" ] || exec "$real" "$@"
+printf 'herdr: refused, "%s" would end these running agents of the live server:\n%s\nA test needs its own HERDR_SOCKET_PATH. If the user asked for this, run it with HERDR_CLOSE_AGENTS=1.\n' "$*" "$agents" >&2
+exit 1
