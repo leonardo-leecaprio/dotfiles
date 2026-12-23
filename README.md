@@ -26,7 +26,8 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
                                   (`↳ #11 WinDivert SNI … · 12m +1`), else a background shell (`& npm run build · 2m`);
                                   ↳2 and &1 count the subagents and shells that run beside it; `◷ no output · 4m` when
                                   nothing has run or come back for 3m+
-  └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (gold 50%+, orange 75%+, red 90%+)
+  └ tab 2 · 3m · ⚑ · ctx 36% ▰▰▱▱▱    tab · time in this state · settled · context used (gold 50%+, orange 75%+, bold dark orange 90%+;
+                                  red stays for an agent that waits)
   ○ 매뉴얼 작성                    a card at rest, done or idle, folds to its title and last line
   └ tab 4 · 2h · ctx 58% ▰▰▰▱▱
 ```
