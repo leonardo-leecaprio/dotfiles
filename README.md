@@ -17,7 +17,8 @@ Each Claude or Codex agent shows as a card, grouped by workspace:
 ```
 ── EDR ───────────────────────   workspace, on its most urgent card
   ◐ Ghostty에서 이미지 붙여넣기     state and session title: ◐ working, × blocked (red), ✓ done (green), ○ idle (faint)
-  │ $ git push origin feat/sta…   command waiting for approval, or `? …` for a question, in up to four rows (only while blocked)
+  │ $ git push origin feat/sta…   what waits for approval, a command or a tool (`Edit src/x.rs`), or `? …` for a question,
+                                  in up to four rows (only while blocked)
   │ ⌥ feat/windivert-sni          git branch of the directory it works in
   │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list

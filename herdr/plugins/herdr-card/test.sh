@@ -129,6 +129,8 @@ long='git -C /r commit -m \"fix(herdr): the guard counts every option and a grou
 asks "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$long\"}}" '$ git -C /r commit -m "fix(herdr): the guard counts every option and a group closes" && git push --force origin main'
 asks "{\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$long && $long\"}}" '$ git -C /r commit -m "fix(herdr): the guard counts every option and a group closes" && git push --force origin main &&…'
 asks '{"tool_name":"mcp__x__y","tool_input":{"questions":["a"],"command":["b"]}}' '$ ["b"]'
+asks '{"tool_name":"WebFetch","tool_input":{"url":"https://x.dev/a","prompt":"p"}}' 'WebFetch https://x.dev/a'
+asks '{"tool_name":"ExitPlanMode","tool_input":{"plan":"p"}}' '? approve the plan'
 
 # a tool of a minute or more had a row to clear, a shorter one has not, and a subagent'"'"'s tool leaves the row
 : > "$T/log"; run='{"tool_use_id":"u2","tool_name":"Bash","tool_input":{"command":"make"}}'; r="$T/.local/state/herdr-card/run-p1"
@@ -150,7 +152,7 @@ hook ask '{"tool_name":"Edit","tool_input":{"file_path":"/r/m.rs"}}'; hook activ
 hook activity '{"tool_name":"Edit","tool_input":{"file_path":"/r/m.rs"}}'; got="$got$(ls "$q" 2>/dev/null)"
 hook ask '{"hook_event_name":"Elicitation","message":"Your name"}'; got="$got|$(jq -r .ask "$q")"
 hook activity '{"hook_event_name":"Interrupt","reason":"permission_denied"}'; got="$got|$(ls "$q" 2>/dev/null)"
-if [ "$got" = '|$ Read|$ make|$ /r/m.rs|? Your name|' ]; then echo "ok   questions, asked and answered"; else echo "FAIL questions: $got"; fail=1; fi
+if [ "$got" = '|Read|$ make|Edit /r/m.rs|? Your name|' ]; then echo "ok   questions, asked and answered"; else echo "FAIL questions: $got"; fail=1; fi
 # the row of a tool that died with another session does not come back
 hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_title='
 if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else echo "ok   a tool of another session is forgotten"; fi
@@ -178,7 +180,7 @@ mv "$T/herdr.fast" "$T/herdr"; rm "$T/.local/state/herdr-card/next-statusline"
 
 # waiting agents first, then by workspace; a stored question adds to what is known of a session
 stub nc 'cat > "$T/view"'; : > "$T/log"; echo '{"pane":"p1","branch":"main"}' > "$T/.local/state/herdr-card/facts-p1"; hook ask '{"tool_name":"Read"}'; ST=blocked sh "$here/card.sh" cards
-got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else . end) + " " + .order) | join(", ")' "$T/view") $(grep -c 'display-agent $ Read.*card_cmd=│ $ Read .*card_where=│ ⌥ main\|card_cmd=│ $ Read .*card_where=│ ⌥ main.*display-agent $ Read' "$T/log")"
+got="$(jq -r '.params.sort | map((.field | if type == "object" then .token else . end) + " " + .order) | join(", ")' "$T/view") $(grep -c 'display-agent Read.*card_cmd=│ Read .*card_where=│ ⌥ main\|card_cmd=│ Read .*card_where=│ ⌥ main.*display-agent Read' "$T/log")"
 want='card_pin asc, workspace_order asc, card_head asc, rank asc, state_change_seq desc 1'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 

@@ -25,10 +25,12 @@ text() { prog=$1; shift; jq -L "$here" "include \"card-text\"; $prog" "$@"; }
 # put <file>: write stdin to it in one step, so nobody reads half of it
 put() { cat > "$state/new.$$" && mv "$state/new.$$" "$1"; }
 
-# what: a tool call in one line: the question it asks, or its command without the folder changes and variables before
-# it. ask: as much of it as four rows of a card hold
+# what: a tool call in one line: the question it asks, a shell command without the folder changes and variables
+# before it, or the tool and what it works on ("Edit /r/m.rs"). ask: as much of it as four rows of a card hold
 what='def what: ((.tool_input.questions[0]?.question? // .message | strings | "? " + .)
-    // "$ " + (.tool_input.command // .tool_input.file_path // .tool_input.url // .tool_name | tostring))
+    // if .tool_name == "ExitPlanMode" then "? approve the plan"
+      elif .tool_input.command then "$ " + (.tool_input.command | tostring)
+      else [.tool_name // "tool", (.tool_input | objects | .file_path // .notebook_path // .url // .query | strings)] | join(" ") end)
   | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ");
   def ask: what | if length > 120 then .[0:119] + "…" else . end;'
 
