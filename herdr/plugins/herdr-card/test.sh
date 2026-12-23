@@ -72,12 +72,13 @@ if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; ec
 # todo list only means that Claude goes on with the result. None of these may alert.
 settle() { i=0; until grep -q "$1" "$T/log" && ! running || [ $i -ge 120 ]; do sleep .1; i=$((i + 1)); done; }
 plan='{"type":"assistant","message":{"content":[{"type":"tool_use","name":"mcp__ccd_turn__update_plan","input":{"items":[{"content":"a","status":"%s"}]}}]}}\n'
-status() { : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\":{\"current_dir\":\"/r/a\"}}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_title='; cat "$T/log" >> "$T/all"; }
+status() { : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"workspace\":{\"current_dir\":\"/r/a\"}}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_last='; cat "$T/log" >> "$T/all"; }
 : > "$T/all"; : > "$T/tty"
 # shellcheck disable=SC2059
 printf "$plan" in_progress >> "$T/s.jsonl"; status
 got=$(sed 's/ --token /\n/g' "$T/all" | grep -E '^card_(activity|todo|title)=.' | paste -sd';' -)
-want='card_activity=│ ↳ x · 0m;card_title=◐ a * b;card_todo=│ ≡ 1/1 a'
+got="$got;$(jq -r .params.tokens.card_title "$T/.local/state/herdr-card/spin")"
+want='card_activity=│ ↳ x · 0m;card_todo=│ ≡ 1/1 a;@F@ a * b'
 if [ "$got" = "$want" ]; then echo "ok   $got"; else echo "FAIL want: $want"; echo "      got: $got"; fail=1; fi
 echo '{"text":"<task-id>ab12</task-id> <summary>Agent x completed</summary>"}' >> "$T/s.jsonl"
 # shellcheck disable=SC2059
@@ -88,7 +89,7 @@ if [ -z "$got" ]; then echo "ok   no alert for a finished subagent, todo list or
 
 # the quota of each window the account reports, "!" from 90%, at the end of the usage line
 quota() {
-  : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"rate_limits\":$1}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_title='
+  : > "$T/log"; echo "{\"transcript_path\":\"$T/s.jsonl\",\"rate_limits\":$1}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_last='
   CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage; got=$(sed -n 's/^cpu 8% · mem 72% · 99G free · //p' "$T/.local/state/herdr-card/stats")
   if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
 }
@@ -108,7 +109,7 @@ quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10015))}}" 
 act() {
   : > "$T/log"; echo "{\"tool_use_id\":\"u1\",\"tool_name\":\"Bash\",\"tool_input\":$1}" | HERDR_PANE_ID=p1 sh "$here/card.sh" tool
   touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$T/.local/state/herdr-card/run-p1"
-  echo "{\"transcript_path\":\"$T/s.jsonl\"}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_title='
+  echo "{\"transcript_path\":\"$T/s.jsonl\"}" | HERDR_PANE_ID=p1 sh "$here/card.sh" claude-statusline; settle 'card_last='
   got=$(sed 's/ --token /\n/g' "$T/log" | sed -n 's/^card_activity=//p')
   if [ "$got" = "$2" ]; then echo "ok   $got"; else echo "FAIL want: $2"; echo "      got: $got"; fail=1; fi
 }
@@ -154,7 +155,7 @@ hook ask '{"hook_event_name":"Elicitation","message":"Your name"}'; got="$got|$(
 hook activity '{"hook_event_name":"Interrupt","reason":"permission_denied"}'; got="$got|$(ls "$q" 2>/dev/null)"
 if [ "$got" = '|Read|$ make|Edit /r/m.rs|? Your name|' ]; then echo "ok   questions, asked and answered"; else echo "FAIL questions: $got"; fail=1; fi
 # the row of a tool that died with another session does not come back
-hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_title='
+hook tool "$run"; echo /old.jsonl > "$T/.local/state/herdr-card/transcript-p1"; : > "$T/log"; hook claude-statusline "{\"transcript_path\":\"$T/s.jsonl\"}" ; settle 'card_last='
 if [ -f "$r" ]; then echo "FAIL a tool of another session stays"; fail=1; else echo "ok   a tool of another session is forgotten"; fi
 
 # Codex reports for its own card, without the rows of a Claude that was there before, but not when Claude runs
@@ -169,7 +170,7 @@ if [ "$got" = 'kept gpt 1' ]; then echo "ok   codex in its own pane and inside C
 mv "$T/herdr" "$T/herdr.fast"; stub herdr 'sleep .4; exec "$T/herdr.fast" "$@"'; echo 'echo line' > "$T/.local/state/herdr-card/next-statusline"; : > "$T/log"
 got=$(perl -MTime::HiRes=time -e 'my $t = time; my $p = open(my $f, "-|") // die; if (!$p) { setpgrp; exec @ARGV } my $o = join "", <$f>; my $d = time - $t; kill -9, $p; print $d < 0.9 ? "in time " : "late ", $o' \
   env HERDR_PANE_ID=p1 sh -c "echo '{\"transcript_path\":\"$T/s.jsonl\"}' | sh '$here/card.sh' claude-statusline")
-settle 'card_title='; got="$got $(grep -c 'card_title=' "$T/log")"
+settle 'card_last='; got="$got $(grep -c 'card_last=' "$T/log")"
 if [ "$got" = 'in time line 1' ]; then echo "ok   the statusline does not wait for herdr"; else echo "FAIL statusline: $got"; fail=1; fi
 # updates that come while one is still being worked on: the last one counts
 stub herdr 'sleep .1; exec "$T/herdr.fast" "$@"'
@@ -235,6 +236,15 @@ if [ "$got" = '≡ 2/2 b c' ]; then echo "ok   tasks: $got"; else echo "FAIL tas
 rm -f "$S/worktrees.stamp"; : > "$T/log"; W2=',"worktree":{"is_linked_worktree":true}' sh "$here/card.sh" worktrees
 got="$(grep -c ' w1 .*card_wt_more=+' "$T/log") $(grep -c ' w2 .*card_wt_1= --token card_wt_2= .*card_wt_more=$' "$T/log")"
 if [ "$got" = '1 1' ]; then echo "ok   a worktree workspace lists no worktrees"; else echo "FAIL worktree workspace: $got"; fail=1; fi
+
+# the turning mark: each working card's request goes out with the next frame in place of @F@; a newer spin, or the end
+# of the server's socket, stops it
+python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$T/s.sock"
+stub nc 'cat >> "$T/spun"'; printf '%s\n' '{"t":"@F@ a"}' '{"t":"⠀⠀@F@ b"}' > "$S/spin"
+HERDR_SOCKET_PATH="$T/s.sock" sh "$here/card.sh" spin & sleep 1; echo 0 > "$S/spin.pid"; wait
+got=$(head -4 "$T/spun" | paste -sd'|' -)
+rm "$T/s.sock" "$T/spun"; echo $$ > "$S/spin.pid"; HERDR_SOCKET_PATH="$T/s.sock" sh "$here/card.sh" spin; got="$got $([ -e "$T/spun" ] && echo sent || echo stopped)"
+if [ "$got" = '{"t":"⠋ a"}|{"t":"⠀⠀⠋ b"}|{"t":"⠙ a"}|{"t":"⠀⠀⠙ b"} stopped' ]; then echo "ok   $got"; else echo "FAIL spin: $got"; fail=1; fi
 
 # configure adds the card's hooks once and leaves everybody else's alone; uninstall takes only its own away
 mkdir -p "$T/.claude"; echo '{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo mine"}]}]},"statusLine":{"type":"command","command":"old line"}}' > "$T/.claude/settings.json"

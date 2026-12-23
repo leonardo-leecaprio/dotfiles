@@ -16,11 +16,11 @@ Each Claude or Codex agent shows as a card. Working agents are grouped by worksp
 
 ```
 ── EDR ───────────────────────   workspace, on its most urgent card
-  ◐ Ghostty에서 이미지 붙여넣기     state and session title: ◐ working, × blocked (red), ✓ done (green), ○ idle (faint)
+  ⠋ Ghostty에서 이미지 붙여넣기     state and session title: ⠋ working (it turns), × blocked (red), ✓ done (green), ○ idle
   │ $ git push origin feat/sta…   what waits for approval, a command or a tool (`Edit src/x.rs`), or `? …` for a question,
                                   in up to four rows (only while blocked)
   │ ⌥ feat/windivert-sni          git branch of the directory it works in, unless main (Spaces shows it) or named above
-  │ [icon] Opus 5.6 · high · ◓    model · effort · a mark that turns while it works
+  │ [icon] Opus 5.6 · high        model · effort
   │ ≡ 5/8 테스트를 병렬로 실행       step of the todo list
   │ ◷ Run the tests · 6m ↳2 &1    what it does: a tool it has run for 1m+, else its first running subagent
                                   (`↳ #11 WinDivert SNI … · 12m +1`), else a background shell (`& npm run build · 2m`);
@@ -116,18 +116,20 @@ out, so a stopped updater shows nothing rather than old numbers.
 
 ### Plugins
 
-Five plugins, no changes to herdr itself:
+Four plugins, no changes to herdr itself:
 
 | Plugin | Gives |
 |---|---|
 | [herdr-agent-inbox](https://github.com/douglascorrea/herdr-agent-inbox) | time in state, settle / unread, blocked-first order, inbox popup |
 | [herdr-agent-usage](https://github.com/levi-qiao/herdr-agent-usage) | icon font |
-| [herdr-spinner](https://github.com/hasuwini77/herdr-spinner) | the turning mark on a working card |
 | [Heeler](https://github.com/ZingerLittleBee/Heeler) | read and answer the agents from the iPhone |
-| `herdr-card` (here) | brand icon, tab label, model, effort, context, running subagents, todo row and list, command awaiting approval, account quota, worktree rows, CPU / memory / free disk |
+| `herdr-card` (here) | the turning mark, brand icon, tab label, model, effort, context, running subagents, todo row and list, command awaiting approval, account quota, worktree rows, CPU / memory / free disk |
 
-The spinner runs one `herdr` command per working card and frame. At 0.4 s per frame and six working cards
-that is about 12% of one core, estimated from a measurement at 0.25 s.
+`card.sh spin` turns the mark in front of each working title: every 0.4 s it sends herdr one request per working
+card, straight to its socket with `nc` (about 2 ms of CPU each, measured), so six working cards cost about 3% of one
+core. herdr reads one request per connection, so the requests cannot be batched. herdr's plugin start launches it,
+and `card.sh usage` starts it again within 10 s if it stops. If herdr-spinner is left from an earlier setup, remove it:
+`herdr plugin uninstall hasuwini77.spinner`.
 
 Heeler gives the paired phone a full SSH login: its key is a line in `~/.ssh/authorized_keys`. Leave "Agent
 Notifications" off under Settings > Notifications in Heeler, as it is after installing: those alerts also come while
@@ -189,7 +191,7 @@ Do these steps first:
 - Install Claude Code and Codex, and start each once, so that `~/.claude` and `~/.codex` exist. `herdr integration install` stops when the folder is missing.
 - Install Rust with [rustup](https://rustup.rs). herdr-agent-usage builds with Rust 1.95, and Homebrew's `rust` 1.86 fails to build it.
 - Open Ghostty once, so that it creates its config folder.
-- With Homebrew, install `herdr` ([0.9.5](https://herdr.dev) here), `node` (herdr-spinner), `jq` and `font-d2coding` (a cask; the
+- With Homebrew, install `herdr` ([0.9.5](https://herdr.dev) here), `jq` and `font-d2coding` (a cask; the
   terminal font, which `ghostty/remote-fonts.sh` copies from here). herdr's own installer would put herdr where
   `herdr/bin/herdr` belongs.
 - Turn on System Settings > General > Sharing > Remote Login. `mini`, `remote-fonts.sh` and Heeler connect over ssh.
@@ -212,10 +214,7 @@ mkdir -p ~/.local/bin && ln -s ~/dotfiles/herdr/bin/herdr ~/.local/bin/herdr
 git clone https://github.com/levi-qiao/herdr-agent-usage ~/.local/src/herdr-agent-usage
 (cd ~/.local/src/herdr-agent-usage && ./install.sh --agent claude,codex)
 herdr plugin install douglascorrea/herdr-agent-inbox --yes
-# at the commits that were read before installing
-herdr plugin install hasuwini77/herdr-spinner --ref b48615b1ad15657a01376d0fd52c1c8bb25a7a5c --yes
-echo '{ "style": "circle", "intervalMs": 400, "logos": false }' > "$(herdr plugin config-dir hasuwini77.spinner)/config.json"
-herdr plugin action invoke restart --plugin hasuwini77.spinner
+# at the commit that was read before installing
 herdr plugin install ZingerLittleBee/Heeler --ref 63db479e402b0abfb9e7f47e7eb52c1912094796 --yes
 # open "Scan to Pair" in the Heeler app first: the code lasts 2 minutes. In a window of at least 110x40: tick the 100.x (Tailscale) address with Space, press Enter, scan the QR code in
 # the Heeler app. Only the ticked addresses go to the phone, and the Wi-Fi one that is ticked works at home only.

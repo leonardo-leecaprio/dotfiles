@@ -26,6 +26,8 @@ input=$(jq -n '
 draw() {
   printf '%s' "$1" | jq -L "$here" -rf "$here/cards.jq" | while IFS= read -r l; do
     case "$l" in view* | tab* | workspace*) printf '%s\n' "$l" | tr '\t' ' '; continue ;; esac
+    # a working card's title, as card.sh spin sends it with its first mark
+    case "$l" in spin*) printf 'spin %s %s\n' "$(printf '%s\n' "$l" | cut -f2)" "$(printf '%s\n' "$l" | cut -f3 | jq -r .params.tokens.card_title | sed 's/@F@/⠋/')"; continue ;; esac
     printf '%s\n' "$l" | cut -f2
     for k in card_group card_title card_cmd card_cmd2 card_cmd3 card_cmd4 card_where card_model card_todo card_last; do
       printf '%s\n' "$l" | tr '\t' '\n' | sed -n "s/^$k=\(..*\)/  \1/p"
@@ -39,11 +41,11 @@ p2
   └ 쇼핑몰 앱
 p1
   ── 쇼핑몰 앱 ───────────────────
-  ◐ 결제 재시도 테스트
   │ ⌥ feat/payment-retry
   │ C  Opus 5.6 · high
   │ ≡ 3/5 재시도 간격을 인자로…
   └ tab 1
+spin p1 ⠋ 결제 재시도 테스트
 p3
   ── finished ────────────────────
   ✓ 문서
@@ -81,7 +83,7 @@ same=$(printf '%s' "$long" | jq -L "$here" -rf "$here/cards.jq" | jq -Rn --argjs
   def stored: .[0:80] | gsub("^ +| +$"; ""); # what herdr keeps of a value
   reduce (inputs | split("\t")) as $l ($in; if $l[0] == "tab" then (.snapshot.tabs[] | select(.tab_id == $l[1]).label) = $l[2] elif $l[0] == "workspace" then (.snapshot.workspaces[] | select(.workspace_id == $l[1]).tokens) = {card_count: $l[2][11:]} else reduce $l[2:][] as $t (.; ($t | index("=")) as $i
     | (.snapshot.agents[] | select(.pane_id == $l[1])) |= if $t[:$i] == "display_agent" then .display_agent = ($t[$i + 1:] | stored) else .tokens[$t[:$i]] = ($t[$i + 1:] | stored) end) end)')
-got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq" | grep -v '^view')
+got=$(printf '%s' "$same" | jq -L "$here" -rf "$here/cards.jq" | grep -v '^view\|^spin')
 if [ -z "$got" ]; then echo "ok   nothing to do the second time"; else echo "FAIL again: $got"; fail=1; fi
 
 # herdr's phone list shows only this name after the tab and the state. It calls an agent that finished while nobody
@@ -106,7 +108,7 @@ if [ "$got" = 'card_pin=4|card_head=1|card_title=⠀⠀✓ 문서|card_last=└ 
 
 # an agent that comes without a tab, between two tabs, still gets its card, and the cards after it still come
 got=$(printf '%s' "$input" | jq '.snapshot.agents[0].tab_id = null' | jq -L "$here" -rf "$here/cards.jq" 2>&1 | cut -f1,2 | tr '\t' ' ' | paste -sd'|' -)
-want='view ×1 ✓1 ◐1 ○2 ⚑1|pane p2|pane p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
+want='view ×1 ✓1 ◐1 ○2 ⚑1|pane p2|pane p1|spin p1|pane p3|pane p4|pane p6|tab t1|tab t3|tab t4|tab t6|tab t7|workspace w1|workspace w2'
 if [ "$got" = "$want" ]; then echo "ok   an agent without a tab"; else echo "FAIL no tab: $got"; fail=1; fi
 
 # a question takes up to four rows, and breaks at a space where it can

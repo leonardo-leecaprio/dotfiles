@@ -69,8 +69,6 @@ herdr plugin list 2>/dev/null | grep -q herdr-card || {
   (herdr server > "$lab/server.log" 2>&1 &); sleep 1
   herdr plugin link "$here/../plugins/herdr-card" >/dev/null
   herdr plugin install douglascorrea/herdr-agent-inbox --yes >/dev/null
-  herdr plugin install hasuwini77/herdr-spinner --ref b48615b1ad15657a01376d0fd52c1c8bb25a7a5c --yes >/dev/null
-  echo '{ "style": "circle", "intervalMs": 400, "logos": false }' > "$(herdr plugin config-dir hasuwini77.spinner)/config.json"
   herdr server stop >/dev/null 2>&1; sleep 1
 }
 ln -sfn "$here/../plugins/herdr-card" "$HOME/.config/herdr/card"

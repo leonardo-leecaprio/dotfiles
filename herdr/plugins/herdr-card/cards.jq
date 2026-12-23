@@ -2,6 +2,8 @@
 # the agents per state of a workspace, the names of the tabs. card.sh cards carries out what this prints.
 #   in   {snapshot, facts: {<pane id>: {branch, model, effort, plan, ask}}}
 #   out  view TAB <label>                                   the totals for the head of the Agents panel, every run
+#        spin TAB <pane id> TAB <request>                    per working card, every run: the request that sets its
+#                                                            title, with @F@ where card.sh spin puts the turning mark
 #        pane TAB <pane id> TAB <token>=<value> TAB ...   only what has to change
 #        workspace TAB <workspace id> TAB card_count=<agents per state>
 #        tab TAB <tab id> TAB <name>
@@ -39,6 +41,8 @@ include "card-text";
     | ($spaces[.workspace_id // ""].label // "") as $space
     # a card at rest is its title and its last line; the rest waits until the agent works again
     | (.agent_status == "working" or .agent_status == "blocked") as $open
+    | (if $head then "" else $blank * 2 end) as $indent
+    | (.terminal_title_stripped // .agent) as $title
     # what the agent asks, in up to four rows. The file keeps the last question of the pane, which may be long answered
     | (if .pin == "0" and .agent == "claude" then $fact.ask // "" else "" end) as $ask
     | ($ask | if . == "" then [] else rows(4) | map(line) end) as $lines
@@ -52,7 +56,7 @@ include "card-text";
         card_group: (if $head then {"0": ["━", "needs you"], "1": ["─", "finished"], "3": ["─", "at rest"], "4": ["─", "at rest"]}[.pin] // ["─", ($space | fit(24))] | . as [$l, $name]
           | $l * 2 + " " + $name + " " | . + $l * ([32 - cols, 1] | max) else "" end),
         # herdr indents every row but a card's first by two columns, so a title that comes first brings its own
-        card_title: ((if $head then "" else $blank * 2 end) + ($icon[.agent_status] // "○") + " " + (.terminal_title_stripped // .agent)),
+        card_title: ($indent + ($icon[.agent_status] // "○") + " " + $title),
         card_cmd: ($lines[0] // ""), card_cmd2: ($lines[1] // ""), card_cmd3: ($lines[2] // ""), card_cmd4: ($lines[3] // ""),
         # the branch, unless it is the main one, which the workspace's row in Spaces shows, or the question names it
         card_where: (if $open and ($fact.branch // "" | IN("", "main", "master") | not) and ($ask | contains($fact.branch) | not)
@@ -68,9 +72,12 @@ include "card-text";
       }
     # as herdr stores it, or it would count as changed on every run
     | map_values(.[0:80] | rtrimstr(" "))
+    # a working card's title is card.sh spin's: it turns the mark in front
+    | if $a.agent_status == "working" then del(.card_title) else . end
     | with_entries(select(.value != ((if .key == "display_agent" then $a.display_agent else $a.tokens[.key] end) // "")))
-    | select(length > 0)
-    | ["pane", $a.pane_id, (to_entries[] | .key + "=" + .value)]),
+    | (if length > 0 then ["pane", $a.pane_id, (to_entries[] | .key + "=" + .value)] else empty end),
+      (if $a.agent_status == "working" then ["spin", $a.pane_id, ({id: "spin", method: "pane.report_metadata",
+        params: {pane_id: $a.pane_id, source: "user:card", tokens: {card_title: ($indent + "@F@ " + $title)[0:80]}}} | tojson)] else empty end)),
   # alerts and the tab bar only know a tab by its name: a tab without a name gets its number and the title of the one
   # agent in it
   ((group_by(.tab_id) | INDEX(.[0].tab_id)) as $agents

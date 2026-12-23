@@ -9,6 +9,7 @@
 #   card.sh todo-open | todo-popup   prefix+t: the focused agent's todo list in a split under it
 #   card.sh cards                    every card's title, place in its group and folding, by cards.jq (statusline, plugin events, usage)
 #   card.sh worktrees [--throttle]   the worktrees in use of each workspace, and a count of the rest, for the Spaces panel (statusline, plugin events, usage)
+#   card.sh spin                     the turning mark in front of each working card's title (started with herdr; usage restarts it)
 #   card.sh usage                    this Mac's CPU, memory and free disk, and the quota, as the line the tab bar shows (config.toml, every 10 s)
 #   card.sh codex-session            Codex SessionStart hook
 #   card.sh phone-setup <Bark URL>   pair the iPhone: store its key, send a first alert
@@ -24,6 +25,9 @@ mkdir -p "$state"
 text() { prog=$1; shift; jq -L "$here" "include \"card-text\"; $prog" "$@"; }
 # put <file>: write stdin to it in one step, so nobody reads half of it
 put() { cat > "$state/new.$$" && mv "$state/new.$$" "$1"; }
+# spin_up: start card.sh spin unless it runs, in a process group of its own, so the end of the command that started it
+# does not end it
+spin_up() { kill -0 "$(cat "$state/spin.pid" 2>/dev/null)" 2>/dev/null || { set -m; (sh "$here/card.sh" spin >/dev/null 2>&1 &); set +m; }; }
 
 # what: a tool call in one line: the question it asks, a shell command without the folder changes and variables
 # before it, or the tool and what it works on ("Edit /r/m.rs"). ask: as much of it as four rows of a card hold
@@ -377,6 +381,7 @@ cards)
   printf '%s' "$snapshot" |
     jq -cs '{snapshot: .[0].result.snapshot, facts: (reduce .[1:][] as $f ({}; .[$f.pane] += $f))}' - $(ls "$state" | sed -En "s#^(facts|ask)-#$state/&#p") |
     jq -L "$here" -rf "$here/cards.jq" |
+    { : > "$state/spin.$$"
     while IFS= read -r line; do
       IFS='	'
       # shellcheck disable=SC2086
@@ -384,6 +389,7 @@ cards)
       IFS=' '
       kind=$1 id=$2; shift 2
       [ "$kind" = tab ] && { herdr tab rename "$id" "$1" >/dev/null 2>&1; continue; }
+      [ "$kind" = spin ] && { printf '%s\n' "$1" >> "$state/spin.$$"; continue; }
       # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
       # so set a view that groups by workspace first, on every run. card_pin puts agents that wait for an answer,
       # then finished ones, above the workspaces; card_head=0 pins a group's top card. Its label is the totals.
@@ -401,11 +407,30 @@ cards)
       # kind: pane or workspace
       herdr "$kind" report-metadata "$id" --source user:card "$@" >/dev/null 2>&1
     done
+    mv "$state/spin.$$" "$state/spin"; }
   ;;
 started)
   # herdr's server started: nothing that is there again has just finished (see phone)
   rm -f "$state"/worked-*
   sh "$here/card.sh" cards; sh "$here/card.sh" worktrees
+  spin_up
+  ;;
+spin)
+  # the turning mark of the working cards: cards.jq leaves in $state/spin, per working card, the request that sets its
+  # title with @F@ where the mark goes, and this sends it with the next frame every 0.4 s, straight to the socket, as
+  # one request per connection is all herdr reads. One at a time: a newer one takes over; it ends with the server.
+  echo $$ > "$state/spin.pid"
+  sock=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} fails=0
+  while [ $fails -lt 20 ]; do
+    for f in ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏; do
+      read -r pid < "$state/spin.pid" && [ "$pid" = $$ ] && [ -S "$sock" ] || exit 0
+      [ -s "$state/spin" ] || { sleep 1; continue; }
+      while IFS= read -r req; do
+        if printf '%s\n' "${req%%@F@*}$f${req#*@F@}" | nc -U -w 1 "$sock" >/dev/null 2>&1; then fails=0; else fails=$((fails + 1)); fi
+      done < "$state/spin" 2>/dev/null
+      sleep 0.4
+    done
+  done
   ;;
 changed)
   # a question is over once the agent is no longer blocked; one left behind would show again, in red, the next time
@@ -479,6 +504,8 @@ usage)
   mark() { case $1 in mid) printf '!' ;; crit) printf '!!' ;; esac; }
   quota=$(find "$state/quota" -mmin -5 -exec cat {} + 2>/dev/null)
   echo "cpu $cpu%$(mark $cpu_lv) · mem $mem%$(mark $mem_lv) · ${disk}G free$(mark $disk_lv)${quota:+ · $quota}" | put "$state/stats"
+  # the turning mark, again if it stopped
+  spin_up
   # with every agent idle nothing else refreshes the branch and worktree rows, or the mark of a finished agent
   # that somebody has looked at
   sh "$here/card.sh" worktrees --throttle
