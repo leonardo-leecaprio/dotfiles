@@ -87,27 +87,34 @@ quota() {
 }
 in2h=$(( $(date +%s) + 7890 )); in4d=$(( $(date +%s) + 385230 ))
 quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" 'quota 7d 38% ↻4d11h'
-quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m · !7d 93% ↻4d11h'
+quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d11h'
+# every session reports the numbers of its own last reply, so an idle one is behind, and a new one has none yet
+quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d11h'
+quota '{}' '5h 42% ↻2h11m !7d 93% ↻4d11h'
+# a new window starts low
+quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10000))}}" '5h 3% ↻4h58m !7d 93% ↻4d11h'
 
 # the iPhone alert: one per stretch of work, only while nobody is at a terminal, readable only with the secret
 secret=0123456789abcdef0123456789abcdef
 stub sleep '/bin/sleep .05'
 stub stat 'cat "$HOME/input"'
 stub date 'cat "$HOME/now"'
-stub herdr 'echo "{\"result\":{\"agent\":{\"state_change_seq\":$(cat "$HOME/seq"),\"terminal_title_stripped\":\"PII 성능\"}}}"'
+stub herdr '[ -e "$HOME/gone" ] && exit 1; echo "{\"result\":{\"agent\":{\"agent_status\":\"$(cat "$HOME/status")\",\"state_change_seq\":$(cat "$HOME/seq"),\"terminal_title_stripped\":\"PII 성능\"}}}"'
 stub curl 'for a; do case "$a" in ciphertext=*) c=${a#*=} ;; iv=*) iv=${a#*=} ;; https:*) u=$a ;; esac; done
 hex() { printf %s "$1" | xxd -p -c 64; }
 echo "$u $(echo "$c" | openssl enc -d -aes-256-cbc -K "$(hex '$secret')" -iv "$(hex "$iv")" -base64 -A | jq -r "[.title, .body] | join(\"|\")")" >> "$HOME/sent"'
 url=https://bark.example/KEY
 # phone <name> <want> <step> ... : each case in its own home and on its own clock, all at once. A step is a
 # state herdr reports, "input"/"now" and seconds from the start (last key press an hour ago), "unpaired", or
-# "moved" for a change of state meanwhile.
+# "moved" for a change of state meanwhile, "resumed" for one that herdr has made but not reported yet, "gone"
+# for an agent whose process has ended.
 phone() {
   (
     name=$1 want=$2 HOME="$T/phone-$1"; export HOME; shift 2
-    mkdir -p "$HOME/.config/herdr"; : > "$HOME/sent"; echo 7 > "$HOME/seq"; echo 100000 > "$HOME/now"; echo 96400 > "$HOME/input"
+    mkdir -p "$HOME/.config/herdr"; : > "$HOME/sent"; echo 7 > "$HOME/seq"; echo done > "$HOME/status"; echo 100000 > "$HOME/now"; echo 96400 > "$HOME/input"
     printf '%s\n%s\n' "$url" "$secret" > "$HOME/.config/herdr/phone"
     for e; do case "$e" in unpaired) rm "$HOME/.config/herdr/phone" ;; moved) echo 8 > "$HOME/seq" ;;
+      resumed) echo working > "$HOME/status" ;; settled) echo done > "$HOME/status" ;; gone) : > "$HOME/gone" ;;
       input* | now*) echo $((100000 + ${e#*[tw]})) > "$HOME/${e%[-+]*}" ;;
       *) HERDR_PLUGIN_EVENT_JSON="{\"data\":{\"pane_id\":\"p1\",\"agent_status\":\"$e\"}}" sh "$here/card.sh" phone ;; esac; done
     # an expected alert may take a while on a busy Mac; then, or when none is expected, time for a wrong one
@@ -124,5 +131,8 @@ phone 'stayed after it stopped' '' input-5 working done input+90 now+300
 phone 'left a minute ago' '' input-60 working done
 phone 'working again' '' input-5 working done moved now+300
 phone 'opened, never worked' '' idle
-wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 8 ] || fail=1
+phone 'working again before the stop was handled' '' working resumed done
+phone 'working again before the stop was handled, then done' "$url PII 성능|끝났습니다" working resumed done settled done
+phone 'process gone' '' working gone done
+wait; cat "$T/phone.out"; [ "$(grep -c '^ok' "$T/phone.out")" = 11 ] || fail=1
 exit $fail

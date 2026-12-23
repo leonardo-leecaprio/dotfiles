@@ -212,17 +212,26 @@ claude-statusline)
     transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
     dir=$(printf '%s' "$input" | jq -r '.workspace.current_dir // .cwd // empty')
     (
-      # the quota used in each window the account reports; "!" from 90% turns the row red. Two windows
-      # fill the 31 columns, so only a single one is labelled.
+      # the quota used in each window the account reports; "!" from 90% turns the row red. A session only
+      # knows the numbers of its own last reply, so keep the newest of all sessions in quota-5h and -7d: the
+      # latest window, and within it the highest use, which only grows until the reset.
       quota=""
       for w in five_hour:5h seven_day:7d; do
-        u=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*}.used_percentage // empty | floor")
-        [ -n "$u" ] || continue
-        r=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*}.resets_at // empty")
+        f="$state/quota-${w#*:}"
+        read -r u r 2>/dev/null < "$f" || { u=0; r=0; }
+        new=$(printf '%s' "$input" | jq -r ".rate_limits.${w%%:*} | select(.used_percentage and .resets_at) | \"\(.used_percentage | floor) \(.resets_at | floor)\"")
+        if [ -n "$new" ]; then
+          later=$(( ${new#* } - r ))
+          if [ $later -gt 3600 ] || { [ $later -ge -3600 ] && [ "${new% *}" -gt "$u" ]; }; then
+            u=${new% *} r=${new#* }; echo "$new" > "$f.$$" && mv "$f.$$" "$f"
+          fi
+        fi
+        [ "$r" -gt "$(date +%s)" ] || continue
         [ "$u" -ge 90 ] && over="!" || over=""
-        quota="${quota:+$quota · }$over${w#*:} $u%${r:+ ↻$(resets_in "$r")}"
+        quota="${quota:+$quota }$over${w#*:} $u% ↻$(resets_in "$r")"
       done
-      case "$quota" in "" | *" · "*) ;; *) quota="quota $quota" ;; esac
+      # two windows fill the row, so only a single one is labelled
+      case "$quota" in *h\ *d\ * | "") ;; *) quota="quota $quota" ;; esac
       IFS='
 '
       # shellcheck disable=SC2046
@@ -440,7 +449,11 @@ phone)
   esac
   rm "$worked" 2>/dev/null || exit 0
   stopped=$(date +%s)
-  seq=$(herdr agent get "$pane" 2>/dev/null | jq -r .result.agent.state_change_seq)
+  agent=$(herdr agent get "$pane" 2>/dev/null)
+  # herdr runs these events in parallel: the agent may be at work again by now, and its next stop needs the marker
+  [ "$(printf '%s' "$agent" | jq -r .result.agent.agent_status)" = working ] && { : > "$worked"; exit 0; }
+  seq=$(printf '%s' "$agent" | jq -r .result.agent.state_change_seq)
+  [ -n "$seq" ] || exit 0
   # in the background: herdr runs at most 32 plugin commands at once, and this waits until the terminals
   # have been untouched for 3 minutes. Input more than a minute after the stop means somebody stayed and
   # herdr's own alert did the job; sooner, they may be on their way out. An agent that moved on needs no alert.
