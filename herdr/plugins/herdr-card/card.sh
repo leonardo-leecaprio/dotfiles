@@ -297,7 +297,7 @@ E
     fi
     [ "$r" -gt "$(date +%s)" ] || continue
     [ "$u" -ge 90 ] && over="!" || over=""
-    quota="${quota:+$quota }$over${w#*:} $u% ↻$(resets_in "$r")"
+    quota="${quota:+$quota · }$over${w#*:} $u% ↻$(resets_in "$r")"
   done
   # two windows only fit without their label and the hours after the days
   case "$quota" in "") ;; *h\ *d\ *) quota=$(printf '%s' "$quota" | sed 's/\(↻[0-9]*d\)[0-9]*h/\1/') ;; *) quota="quota $quota" ;; esac

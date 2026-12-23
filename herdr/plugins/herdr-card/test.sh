@@ -95,15 +95,15 @@ quota() {
 }
 in2h=$(( $(date +%s) + 7915 )); in4d=$(( $(date +%s) + 386400 ))
 quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" 'quota 7d 38% ↻4d11h'
-quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d'
+quota "{\"five_hour\":{\"used_percentage\":42.6,\"resets_at\":$in2h},\"seven_day\":{\"used_percentage\":93,\"resets_at\":$in4d}}" '5h 42% ↻2h11m · !7d 93% ↻4d'
 # every session reports the numbers of its own last reply, so an idle one is behind, and a new one has none yet
-quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" '5h 42% ↻2h11m !7d 93% ↻4d'
-quota '{}' '5h 42% ↻2h11m !7d 93% ↻4d'
+quota "{\"seven_day\":{\"used_percentage\":38,\"resets_at\":$in4d}}" '5h 42% ↻2h11m · !7d 93% ↻4d'
+quota '{}' '5h 42% ↻2h11m · !7d 93% ↻4d'
 # with no Claude session left to report, the number would stand still
 touch -t "$(date -v-6M +%Y%m%d%H%M.%S)" "$T/.local/state/herdr-card/quota"; : > "$T/log"; CPU='  4  4 92' PRESSURE=1 DISK=99 sh "$here/card.sh" usage
 if grep -q 'card_quota=.*quota\|card_quota=5h' "$T/log"; then echo "FAIL old quota shown"; fail=1; else echo "ok   an old quota goes"; fi
 # a new window starts low
-quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10015))}}" '5h 3% ↻4h58m !7d 93% ↻4d'
+quota "{\"five_hour\":{\"used_percentage\":3,\"resets_at\":$((in2h + 10015))}}" '5h 3% ↻4h58m · !7d 93% ↻4d'
 
 # a tool that has run for a minute: its description, else its command without the leading cd
 act() {
