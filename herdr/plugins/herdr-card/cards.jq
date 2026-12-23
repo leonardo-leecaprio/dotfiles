@@ -35,6 +35,9 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
 | (group_by(if .pin == "2" then .workspace_id elif .pin > "2" then "rest" else .pin end)
     # the top card of a group is the most urgent one, as herdr-agent-inbox ranks them; it carries the group's name
     | map(min_by([.pin, (.workspace_id as $w | if .pin == "2" then 0 else $order | index($w) end), .tokens.rank // "9"]).pane_id)) as $heads
+# each card's place from the top, which herdr's view sorts by (card_pos) and prefix+shift+1..9 counts
+| (sort_by([.pin, (.workspace_id as $w | $order | index($w)), (.pane_id as $p | if $heads | index($p) then 0 else 1 end),
+    .tokens.rank // "9", -(.state_change_seq // 0)]) | to_entries | map({(.value.pane_id): (.key + 1)}) | add // {}) as $pos
 # a total above cards that do not all fit says that some are below
 | ["view", ($in.snapshot.agents | marks | if . == "" then "by space" else . end)],
   (.[]
@@ -72,8 +75,10 @@ def marks: counts as $n | [("×", "✓", "●", "○") | $n[.] // empty] | join(
         card_todo: (if .agent_status == "working" and ($fact.plan // "") != "" then $fact.plan | line else "" end),
         # card.sh sends this row while the agent works; a card that folds drops it at once
         card_activity: (if $open then $a.tokens.card_activity // "" else "" end),
-        card_last: ("└ " + (if .pin != "2" then $space | fit(10)
-          elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end))
+        card_pos: ($pos[.pane_id] | if . < 10 then "0" else "" end + tostring),
+        # the key that goes to it, and the workspace when the group is not one; past the ninth, its tab
+        card_last: ("└ " + if $pos[.pane_id] <= 9 then "⇧\($pos[.pane_id])" + (if .pin != "2" then " " + ($space | fit(10)) else "" end) else (if .pin != "2" then $space | fit(10)
+          elif $tab.label | test("^[0-9]+($|" + $blank + ")") then "tab \($tab.place)" else $tab.label | fit(10) end) end)
       }
     # as herdr stores it, or it would count as changed on every run
     | map_values(.[0:80] | rtrimstr(" "))

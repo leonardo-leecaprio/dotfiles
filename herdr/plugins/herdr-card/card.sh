@@ -405,11 +405,11 @@ cards)
       [ "$kind" = tab ] && { herdr tab rename "$id" "$1" >/dev/null 2>&1; continue; }
       [ "$kind" = spin ] && { printf '%s\n' "$1" >> "$state/spin.$$"; continue; }
       # herdr-agent-inbox's Inbox view sorts agents by rank across workspaces and re-sets it on every reconnect,
-      # so set a view that groups by workspace first, on every run. card_pin puts agents that wait for an answer,
-      # then finished ones, above the workspaces; card_head=0 pins a group's top card. Its label is the totals.
+      # so set a view in the order of the groups, on every run: card_pos, each card's place as cards.jq counts it,
+      # so the ⇧N on a card is the key that goes to it. Its label is the totals.
       [ "$kind" = view ] && {
-        jq -cn --arg label "$id" '{id: "card:view", method: "agent.view.set", params: {source: "user:card", $label, sort: [{field: {token: "card_pin"}, order: "asc"},
-          {field: "workspace_order", order: "asc"}, {field: {token: "card_head"}, order: "asc"}, {field: {token: "rank"}, order: "asc"}, {field: "state_change_seq", order: "desc"}]}}' |
+        jq -cn --arg label "$id" '{id: "card:view", method: "agent.view.set", params: {source: "user:card", $label,
+          sort: [{field: {token: "card_pos"}, order: "asc"}, {field: "state_change_seq", order: "desc"}]}}' |
           nc -U -w 2 "${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock}" >/dev/null 2>&1
         continue
       }

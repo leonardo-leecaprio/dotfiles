@@ -26,10 +26,10 @@ Each Claude or Codex agent shows as a card. Working agents are grouped by worksp
                                   (`↳ #11 WinDivert SNI … · 12m +1`), else a background shell (`& npm run build · 2m`);
                                   ↳2 and &1 count the subagents and shells that run beside it; `◷ no output · 4m` when
                                   nothing has run or come back for 3m+, `! no output · 12m` in orange from 10m
-  └ tab 2 · 3m · ⚑ · ctx 36%       tab · time in this state · settled · context used; from 75% in orange with a bar
-                                  (`ctx 82% ▰▰▰▰▱`), from 90% in bold dark orange. Red stays for an agent that waits
+  └ ⇧2 · 3m · ⚑ · ctx 36%        prefix+shift+2 goes to it (past the ninth card, its tab) · time in this state · settled ·
+                                  context used; from 75% in orange with a bar (`ctx 82% ▰▰▰▰▱`), from 90% in bold dark orange
   ○ 매뉴얼 작성                    a card at rest, done or idle, folds to its title and last line
-  └ tab 4 · 2h · ctx 58%
+  └ ⇧4 EDR · 2h · ctx 58%
 ```
 
 An agent that waits for an answer moves to the top of the panel, under `━━ needs you ━━━`, whatever its workspace.
@@ -152,7 +152,7 @@ terminal it started in, so sessions from a dark one write white; `minimum-contra
 
 | Key | Does |
 |---|---|
-| `prefix+shift+1..9` | go to the n-th card; the first is the one that waits for you, when any does |
+| `prefix+shift+1..9` | go to the card marked `⇧n` on its last row; `⇧1` is the one that waits for you, when any does |
 | `prefix+g` | go to any agent |
 | `prefix+.`, `prefix+,` | go to the next or the previous card, past the ninth too |
 | `prefix+o` | go to the agent of the alert on screen |
