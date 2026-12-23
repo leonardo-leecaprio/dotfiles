@@ -69,7 +69,7 @@ claude = [
   [{ token = "$card_model", fg = "#574f42" }],
   [{ token = "$card_todo", fg = "#7d4672" }],
   [{ token = "$card_activity", fg = "#5d5445", rules = [{ starts_with = "│ !", fg = "#a33f00" }] }],
-  [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7a5a00" }, { token = "$card_ctx_hi", fg = "#a33f00" }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true }],
+  [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#574f42" }, { token = "$card_ctx_hi", fg = "#a33f00" }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true }],
 ]
 codex = [
   [{ token = "$card_group", fg = "#574f42", bold = true, rules = [{ starts_with = "━━ needs you", fg = "#a8233f" }, { starts_with = "── finished", fg = "#3f5c20" }] }],
@@ -82,7 +82,7 @@ codex = [
   [{ token = "$card_model", fg = "#574f42" }],
   [{ token = "$card_todo", fg = "#7d4672" }],
   [{ token = "$card_activity", fg = "#5d5445", rules = [{ starts_with = "│ !", fg = "#a33f00" }] }],
-  [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#7a5a00" }, { token = "$card_ctx_hi", fg = "#a33f00" }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true }],
+  [{ token = "$card_last", fg = "#5d5445" }, { token = "$since", fg = "#5d5445" }, { token = "$flag", fg = "#1f5877", bold = true }, { token = "$card_ctx_n", fg = "#574f42" }, { token = "$card_ctx_mid", fg = "#574f42" }, { token = "$card_ctx_hi", fg = "#a33f00" }, { token = "$card_ctx_crit", fg = "#8c3a12", bold = true }],
 ]
 
 [keys]

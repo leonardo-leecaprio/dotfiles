@@ -41,8 +41,10 @@ what='def what: ((.tool_input.questions[0]?.question? // .message | strings | "?
   | gsub("\\s+"; " ") | sub("^\\$ (([A-Za-z_][A-Za-z0-9_]*=(\"[^\"]*\"|[^ ;&\"]*)|cd (\"[^\"]*\"|[^ ;&\"]+)) ?(&&|;) ?)+"; "$ ");
   def ask: what | if length > 120 then .[0:119] + "…" else . end;'
 
-# meter <used percent> -> "ctx 27% ▰▱▱▱▱"; a row that runs out of room loses the bar first
+# meter <used percent> -> "ctx 27%" | "ctx 82% ▰▰▰▰▱": the bar only from 75%, where the session nears its compaction
+# and should catch the eye; a row that runs out of room loses the bar first
 meter() {
+  [ "$1" -ge 75 ] || { printf 'ctx %s%%' "$1"; return; }
   n=$(( ($1 * 5 + 50) / 100 )); [ "$n" -gt 5 ] && n=5
   bar=""; i=0
   while [ $i -lt 5 ]; do
